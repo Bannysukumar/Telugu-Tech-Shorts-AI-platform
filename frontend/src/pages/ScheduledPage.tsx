@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, errorMessage, mediaUrl } from "../services/api";
 import { Button, Card, EmptyState, Input, PageHeader } from "../components/ui";
-import { countdown, formatIst, toLocalInputValue } from "../utils/time";
+import { formatIst, toLocalInputValue } from "../utils/time";
 import type { Video } from "../types";
 import { useState } from "react";
 
@@ -33,7 +33,9 @@ function ScheduledRow({ video, onChanged }: { video: Video; onChanged: () => voi
       {video.thumbnail_url ? <img src={mediaUrl(video.thumbnail_url)} alt="" className="h-24 w-14 rounded object-cover" /> : <div className="h-24 w-14 rounded bg-navy-900" />}
       <div className="flex-1">
         <p className="font-medium">{video.title}</p>
-        <p className="text-sm text-slate-400">{formatIst(video.scheduled_publish_at)} · {countdown(video.scheduled_publish_at)} · {video.publishing_status}</p>
+        <p className="text-sm text-slate-400">
+          Goes live {formatIst(video.scheduled_publish_at)} · {video.publishing_status}
+        </p>
       </div>
       <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
       <Button variant="secondary" onClick={async () => {

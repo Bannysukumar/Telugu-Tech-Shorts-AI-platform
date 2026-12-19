@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../services/api";
 import { Badge, Card, PageHeader, Skeleton } from "../../components/ui";
-import { formatIst } from "../../utils/time";
+import { formatIst, formatSlotFriendly } from "../../utils/time";
 
 export function PublishingOptimizerPage() {
   const { data, isLoading } = useQuery({
@@ -50,7 +50,7 @@ export function PublishingOptimizerPage() {
             }) => (
               <div key={item.slot_key} className="border-t border-white/5 py-3 text-sm">
                 <p className="font-medium">
-                  YouTube at {item.slot} IST
+                  Goes live {formatSlotFriendly(item.slot)}
                 </p>
                 <p className="mt-1 text-slate-300">Generate by {formatIst(item.generation_deadline)}</p>
                 <p className="text-slate-300">Upload by {formatIst(item.upload_deadline)}</p>

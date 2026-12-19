@@ -17,6 +17,7 @@ import { CategoriesPage } from "./pages/CategoriesPage";
 import { YouTubePage } from "./pages/YouTubePage";
 import { AutomationPage } from "./pages/AutomationPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { PerformancePage } from "./pages/PerformancePage";
 import { ActivityPage } from "./pages/ActivityPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { VideoDetailPage } from "./pages/VideoDetailPage";
@@ -61,6 +62,7 @@ export default function App() {
                 <Route path="/growth/controls" element={<AutomationControlsPage />} />
                 <Route path="/diagnostics/rendering" element={<RenderingDiagnosticsPage />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
+                <Route path="/performance" element={<PerformancePage />} />
                 <Route path="/activity" element={<ActivityPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
               </Route>

@@ -21,3 +21,8 @@ async def daily(days: int = 30, user=Depends(get_current_user)):
 async def categories(user=Depends(get_current_user)):
     charts = await AnalyticsService().charts(30)
     return {"items": charts["category_distribution"]}
+
+
+@router.get("/performance")
+async def performance(limit: int = 20, refresh: bool = False, user=Depends(get_current_user)):
+    return await AnalyticsService().channel_performance(limit=min(max(limit, 1), 50), refresh=refresh)

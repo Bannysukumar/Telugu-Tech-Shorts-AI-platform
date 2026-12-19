@@ -77,7 +77,7 @@ export function ProcessingPage() {
             <div className="text-right">
               <p className="text-sm text-ink-400">Estimated batch finish</p>
               <p className="mt-1 font-display text-xl font-semibold text-accent-blue">{formatEta(longestEtaSeconds)}</p>
-              <p className="text-xs text-ink-500">Around {formatFinishClock(longestEtaSeconds, nowMs)} IST</p>
+              <p className="text-xs text-ink-500">Around {formatFinishClock(longestEtaSeconds, nowMs)}</p>
             </div>
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">

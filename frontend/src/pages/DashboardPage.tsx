@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, errorMessage, mediaUrl } from "../services/api";
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, statusTone } from "../components/ui";
-import { countdown, formatIst } from "../utils/time";
+import { formatIst } from "../utils/time";
 import { stageInfo } from "../utils/stages";
 import type { Video } from "../types";
 
@@ -141,7 +141,7 @@ export function DashboardPage() {
               upcoming.data.map((video) => (
                 <div key={video.id} className="mb-3 rounded-xl bg-navy-900 p-3">
                   <p className="font-medium">{video.title}</p>
-                  <p className="text-xs text-slate-400">{formatIst(video.scheduled_publish_at)} · {countdown(video.scheduled_publish_at)}</p>
+                  <p className="text-xs text-slate-400">Goes live {formatIst(video.scheduled_publish_at)}</p>
                 </div>
               ))
             )}

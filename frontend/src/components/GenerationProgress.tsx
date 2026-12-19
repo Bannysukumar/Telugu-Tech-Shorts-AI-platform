@@ -84,7 +84,7 @@ export function GenerationProgress({
           </div>
           <div className="rounded-xl border border-white/10 bg-navy-900/70 px-3 py-2">
             <p className="text-[11px] text-ink-400">Should finish around</p>
-            <p className="font-display text-lg font-semibold text-ink-50">{finishAt} IST</p>
+            <p className="font-display text-lg font-semibold text-ink-50">{finishAt}</p>
           </div>
         </div>
       ) : null}

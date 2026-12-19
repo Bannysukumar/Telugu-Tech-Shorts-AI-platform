@@ -1,3 +1,5 @@
+import { formatFriendlyIst } from "./time";
+
 export type StageInfo = {
   key: string;
   label: string;
@@ -196,13 +198,7 @@ export function formatEta(seconds: number) {
 
 export function formatFinishClock(seconds: number, now = Date.now()) {
   const finish = new Date(now + Math.max(0, seconds) * 1000);
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: "Asia/Kolkata",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-  }).format(finish);
+  return formatFriendlyIst(finish, new Date(now));
 }
 
 export function recommendedRetryAction(stage?: string | null, error?: string | null): "regenerate-video" | "regenerate-script" | "regenerate-voice" | "regenerate-animation" | "retry-upload" {

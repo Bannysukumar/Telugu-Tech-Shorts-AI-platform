@@ -104,3 +104,109 @@ class AnalyticsService:
             "youtube_views_available": False,
             "youtube_views_note": "YouTube view counts are shown only when the API returns them. This overview does not invent view metrics.",
         }
+
+    async def channel_performance(self, *, limit: int = 20, refresh: bool = False) -> dict:
+        """Last published Shorts with real YouTube views/likes + channel subscribers."""
+        account = await self.db.youtube_accounts.find_one({"connected": True}) or await self.db.youtube_accounts.find_one({})
+        channel_stats = (account or {}).get("channel_statistics") or {}
+        channel = {
+            "connected": bool((account or {}).get("connected")),
+            "channel_id": (account or {}).get("channel_id"),
+            "channel_name": (account or {}).get("channel_name"),
+            "subscribers": _as_int(channel_stats.get("subscriberCount")),
+            "total_views": _as_int(channel_stats.get("viewCount")),
+            "video_count": _as_int(channel_stats.get("videoCount")),
+        }
+
+        if refresh and channel["connected"]:
+            try:
+                from app.youtube.client import YouTubeServiceClient
+
+                client = YouTubeServiceClient()
+                # Refresh channel subscriber snapshot.
+                status = await client.status()
+                if status.get("connected"):
+                    # Pull fresh channel statistics via channels.list through a small helper path:
+                    credentials = await client._credentials()
+                    from googleapiclient.discovery import build
+
+                    youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+                    response = youtube.channels().list(part="snippet,statistics", mine=True).execute()
+                    items = response.get("items") or []
+                    if items:
+                        stats = items[0].get("statistics") or {}
+                        channel_stats = stats
+                        channel.update(
+                            {
+                                "subscribers": _as_int(stats.get("subscriberCount")),
+                                "total_views": _as_int(stats.get("viewCount")),
+                                "video_count": _as_int(stats.get("videoCount")),
+                                "channel_name": items[0].get("snippet", {}).get("title") or channel["channel_name"],
+                            }
+                        )
+                        if account and account.get("_id"):
+                            await self.db.youtube_accounts.update_one(
+                                {"_id": account["_id"]},
+                                {"$set": {"channel_statistics": stats, "updated_at": utcnow()}},
+                            )
+                # Refresh per-video analytics for recent published Shorts.
+                from app.growth.learning import collect_video_analytics
+
+                await collect_video_analytics(self.db, client, limit=limit)
+            except Exception as exc:  # noqa: BLE001
+                channel["refresh_error"] = str(exc)
+
+        videos = (
+            await self.db.videos.find({"publishing_status": "published", "youtube_video_id": {"$ne": None}})
+            .sort("published_at", -1)
+            .to_list(length=limit)
+        )
+        items = []
+        for video in videos:
+            analytics = (video.get("analytics") or {}) if isinstance(video.get("analytics"), dict) else {}
+            # Prefer embedded analytics; fall back to latest video_analytics row.
+            if analytics.get("views") is None:
+                row = await self.db.video_analytics.find_one({"video_id": video["_id"]}, sort=[("collected_at", -1)])
+                if row:
+                    analytics = {
+                        "views": row.get("views"),
+                        "likes": row.get("likes"),
+                        "comments": row.get("comments"),
+                        "engagement_rate": row.get("engagement_rate"),
+                        "collected_at": row.get("collected_at"),
+                    }
+            items.append(
+                {
+                    "id": str(video["_id"]),
+                    "title": video.get("title") or video.get("topic"),
+                    "category": video.get("category"),
+                    "published_at": video.get("published_at").isoformat() if video.get("published_at") else None,
+                    "youtube_video_id": video.get("youtube_video_id"),
+                    "youtube_url": video.get("youtube_url")
+                    or (f"https://www.youtube.com/watch?v={video['youtube_video_id']}" if video.get("youtube_video_id") else None),
+                    "thumbnail_url": f"/api/v1/videos/{video['_id']}/thumbnail" if video.get("thumbnail_path") else None,
+                    "views": _as_int(analytics.get("views")),
+                    "likes": _as_int(analytics.get("likes")),
+                    "comments": _as_int(analytics.get("comments")),
+                    "engagement_rate": analytics.get("engagement_rate"),
+                    "collected_at": analytics.get("collected_at").isoformat()
+                    if getattr(analytics.get("collected_at"), "isoformat", None)
+                    else analytics.get("collected_at"),
+                }
+            )
+
+        return {
+            "channel": channel,
+            "videos": items,
+            "note": "Views and likes come from YouTube only when the channel is connected. Numbers are never invented.",
+            "refreshed": bool(refresh),
+        }
+
+
+def _as_int(value) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None

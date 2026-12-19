@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, errorMessage } from "../../services/api";
 import { Badge, Button, Card, Input, PageHeader, Skeleton } from "../../components/ui";
+import { formatSlotFriendly } from "../../utils/time";
 
 type FormState = {
   autonomous_enabled: boolean;
@@ -144,7 +145,8 @@ export function AutomationControlsPage() {
                   : "Autonomous mode is paused"}
             </p>
             <p className="mt-1 text-sm text-slate-400">
-              {form.daily_video_count} Shorts/day · publish at {slots.join(" · ") || "—"} IST · generate starts {generateLead} min earlier
+              {form.daily_video_count} Shorts/day ·{" "}
+              {slots.map((s) => formatSlotFriendly(s)).join(" · ") || "—"} · generate starts {generateLead} min earlier
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -240,18 +242,17 @@ export function AutomationControlsPage() {
               <p className="mb-2 font-medium text-slate-200">Today’s automatic timeline</p>
               {slots.map((slot) => {
                 const [h, m] = slot.split(":").map(Number);
-                const pub = `${String(h).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}`;
                 const genMins = h * 60 + (m || 0) - form.generate_lead_minutes;
                 const upMins = h * 60 + (m || 0) - form.publish_safety_buffer_minutes;
-                const fmt = (mins: number) => {
+                const fmtPart = (mins: number) => {
                   const normalized = ((mins % (24 * 60)) + 24 * 60) % (24 * 60);
                   const hh = Math.floor(normalized / 60);
                   const mm = normalized % 60;
-                  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+                  return formatSlotFriendly(`${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`);
                 };
                 return (
                   <p key={slot} className="border-t border-white/5 py-1.5">
-                    Generate {fmt(genMins)} → Upload by {fmt(upMins)} → YouTube {pub}
+                    Generate {fmtPart(genMins)} → Upload by {fmtPart(upMins)} → Goes live {formatSlotFriendly(slot)}
                   </p>
                 );
               })}
