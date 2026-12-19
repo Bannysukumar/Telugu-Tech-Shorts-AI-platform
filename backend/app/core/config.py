@@ -60,7 +60,9 @@ class Settings(BaseSettings):
 
     scheduler_enabled: bool = True
     daily_video_count: int = 3
-    publish_times: str = "09:00,14:00,20:00"
+    publish_times: str = "08:00,14:00,20:00"
+    # Start rendering this many minutes before the YouTube publish slot (4 hours default).
+    generate_lead_minutes: int = 240
     worker_concurrency: int = 1
     job_max_attempts: int = 5
     job_timeout_seconds: int = 2400

@@ -26,14 +26,14 @@ const DEFAULTS: FormState = {
   daily_video_count: 3,
   research_frequency_minutes: 360,
   publish_safety_buffer_minutes: 30,
-  generate_lead_minutes: 90,
+  generate_lead_minutes: 240,
   quality_threshold: 65,
   backup_ready_target: 1,
   manual_approval_mode: false,
   auto_approve_topics: true,
   publishing_optimization_enabled: true,
   enable_subtitles: true,
-  publish_times: "09:00,14:00,20:00",
+  publish_times: "08:00,14:00,20:00",
 };
 
 function Toggle({
@@ -104,7 +104,7 @@ export function AutomationControlsPage() {
       daily_video_count: controls.data.daily_video_count || 3,
       research_frequency_minutes: controls.data.research_frequency_minutes || 360,
       publish_safety_buffer_minutes: controls.data.publish_safety_buffer_minutes || 30,
-      generate_lead_minutes: controls.data.generate_lead_minutes || 90,
+      generate_lead_minutes: controls.data.generate_lead_minutes || 240,
       quality_threshold: controls.data.quality_threshold || 70,
       backup_ready_target: controls.data.backup_ready_target || 1,
       manual_approval_mode: !!controls.data.manual_approval_mode,
@@ -113,7 +113,7 @@ export function AutomationControlsPage() {
       enable_subtitles: !!controls.data.enable_subtitles,
       publish_times: Array.isArray(controls.data.publish_times)
         ? controls.data.publish_times.join(",")
-        : String(controls.data.publish_times || "09:00,14:00,20:00"),
+        : String(controls.data.publish_times || "08:00,14:00,20:00"),
     });
   }, [controls.data]);
 
@@ -121,6 +121,7 @@ export function AutomationControlsPage() {
 
   const activeCount = processing.data?.total ?? processing.data?.items?.length ?? 0;
   const generateLead = form.generate_lead_minutes;
+  const generateLeadHours = Math.round((generateLead / 60) * 10) / 10;
   const slots = form.publish_times
     .split(",")
     .map((s) => s.trim())
@@ -146,7 +147,7 @@ export function AutomationControlsPage() {
             </p>
             <p className="mt-1 text-sm text-slate-400">
               {form.daily_video_count} Shorts/day ·{" "}
-              {slots.map((s) => formatSlotFriendly(s)).join(" · ") || "—"} · generate starts {generateLead} min earlier
+              {slots.map((s) => formatSlotFriendly(s)).join(" · ") || "—"} · auto-starts ~{generateLeadHours} hrs before each slot
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -207,26 +208,27 @@ export function AutomationControlsPage() {
             />
           </Field>
           <Field
-            label="Publish times (IST)"
-            help="Comma-separated times. Example: 09:00,14:00,20:00 — morning, afternoon, evening."
+            label="Publish times (IST) — admin can edit anytime"
+            help="Example: 08:00,14:00,20:00 → Morning 8am, Afternoon, Evening. Change these whenever you want."
           >
             <Input value={form.publish_times} onChange={(e) => setForm((prev) => ({ ...prev, publish_times: e.target.value }))} />
           </Field>
           <Field
-            label="Start generating how many minutes early?"
-            help="Gives enough time to render before the publish slot. 90 minutes is a safe default."
+            label={`Start generating how many minutes early? (now ${generateLeadHours} hrs)`}
+            help="Example: Morning 8am publish → with 240 minutes (4 hrs), generation starts at 4am automatically, then schedules that Short. Loop continues for every slot."
           >
             <Input
               type="number"
-              min={30}
-              max={360}
+              min={60}
+              max={720}
+              step={30}
               value={form.generate_lead_minutes}
               onChange={(e) => setForm((prev) => ({ ...prev, generate_lead_minutes: Number(e.target.value) }))}
             />
           </Field>
           <Field
             label="Finish upload how many minutes before publish?"
-            help="Safety buffer so YouTube has the file ready. 30 minutes is recommended."
+            help="Safety buffer so YouTube has the file ready. Admin can customize. 30 minutes is recommended."
           >
             <Input
               type="number"

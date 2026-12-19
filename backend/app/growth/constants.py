@@ -30,7 +30,7 @@ CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "Software engineering": ["testing", "design pattern", "architecture", "refactor", "interview", "career", "agile"],
 }
 
-DEFAULT_PUBLISH_SLOTS = ["09:00", "14:00", "20:00"]
+DEFAULT_PUBLISH_SLOTS = ["08:00", "14:00", "20:00"]
 
 RSS_FEEDS = [
     {"name": "Hacker News", "url": "https://hnrss.org/frontpage", "category_hint": "Programming"},

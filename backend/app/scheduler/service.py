@@ -43,7 +43,7 @@ class SchedulerService:
             "paused": bool(state.get("paused", False)),
             "daily_video_count": int(await self.settings.get_value("daily_video_count", 3) or 3),
             "publish_times": publish_times,
-            "generate_lead_minutes": int(await self.settings.get_value("generate_lead_minutes", 90) or 90),
+            "generate_lead_minutes": int(await self.settings.get_value("generate_lead_minutes", 240) or 240),
             "publish_safety_buffer_minutes": int(await self.settings.get_value("publish_safety_buffer_minutes", 30) or 30),
             "autonomous_enabled": bool(await self.settings.get_value("growth_autonomous_enabled", True)),
             "timezone": await self.settings.get_value("timezone", "Asia/Kolkata"),
@@ -129,7 +129,7 @@ class SchedulerService:
                 publish_times=state.get("publish_times") or ["09:00", "14:00", "20:00"],
                 daily_count=state["daily_video_count"],
                 safety_buffer_minutes=state.get("publish_safety_buffer_minutes") or 30,
-                generate_lead_minutes=state.get("generate_lead_minutes") or 90,
+                generate_lead_minutes=state.get("generate_lead_minutes") or 240,
                 exclude_video_id=video["_id"],
             )
             if not slot:
@@ -239,7 +239,7 @@ class SchedulerService:
                     publish_times=state.get("publish_times") or ["09:00", "14:00", "20:00"],
                     daily_count=state["daily_video_count"],
                     safety_buffer_minutes=state.get("publish_safety_buffer_minutes") or 30,
-                    generate_lead_minutes=state.get("generate_lead_minutes") or 90,
+                    generate_lead_minutes=state.get("generate_lead_minutes") or 240,
                 )
                 if slot:
                     target = {**target, **slot}

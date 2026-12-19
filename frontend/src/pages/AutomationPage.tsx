@@ -9,22 +9,42 @@ export function AutomationPage() {
   const queryClient = useQueryClient();
   const scheduler = useQuery({ queryKey: ["scheduler"], queryFn: async () => (await api.get("/scheduler")).data });
   const history = useQuery({ queryKey: ["scheduler-history"], queryFn: async () => (await api.get("/scheduler/history")).data.items });
-  const [times, setTimes] = useState("09:00,14:00,20:00");
+  const [times, setTimes] = useState("08:00,14:00,20:00");
+  const [leadMinutes, setLeadMinutes] = useState(240);
 
   useEffect(() => {
     if (scheduler.data?.publish_times) setTimes(scheduler.data.publish_times.join(","));
+    if (scheduler.data?.generate_lead_minutes) setLeadMinutes(Number(scheduler.data.generate_lead_minutes) || 240);
   }, [scheduler.data]);
 
   return (
     <div>
-      <PageHeader title="Automation" subtitle="Legacy scheduler controls. Prefer Autonomous Growth → Automation Controls for the full growth engine." />
+      <PageHeader title="Automation" subtitle="Legacy scheduler controls. Prefer Auto growth → Auto settings for the full growth engine. Admin can edit publish times and the 4-hour early start here too." />
       <Card className="space-y-4">
         <p>Status: {scheduler.data?.enabled ? "Running" : "Paused or disabled"}</p>
-        <Input value={times} onChange={(e) => setTimes(e.target.value)} />
+        <label className="block text-sm text-slate-300">
+          Publish times (IST)
+          <Input className="mt-1" value={times} onChange={(e) => setTimes(e.target.value)} />
+        </label>
+        <label className="block text-sm text-slate-300">
+          Start generating minutes early (240 = 4 hours before Morning 8am → starts at 4am)
+          <Input
+            className="mt-1"
+            type="number"
+            min={60}
+            max={720}
+            value={leadMinutes}
+            onChange={(e) => setLeadMinutes(Number(e.target.value))}
+          />
+        </label>
         <div className="flex flex-wrap gap-2">
           <Button onClick={async () => {
             try {
-              await api.put("/scheduler", { publish_times: times.split(",").map((item) => item.trim()), daily_video_count: 3 });
+              await api.put("/scheduler", {
+                publish_times: times.split(",").map((item) => item.trim()),
+                daily_video_count: scheduler.data?.daily_video_count || 3,
+                generate_lead_minutes: leadMinutes,
+              });
               toast.success("Schedule updated");
               queryClient.invalidateQueries({ queryKey: ["scheduler"] });
             } catch (error) {

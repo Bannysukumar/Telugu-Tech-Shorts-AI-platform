@@ -410,7 +410,7 @@ class GenerationPipeline:
             publish_times=publish_times,
             daily_count=int(await self.settings.get_value("daily_video_count", 3) or 3),
             safety_buffer_minutes=int(await self.settings.get_value("publish_safety_buffer_minutes", 30) or 30),
-            generate_lead_minutes=int(await self.settings.get_value("generate_lead_minutes", 90) or 90),
+            generate_lead_minutes=int(await self.settings.get_value("generate_lead_minutes", 240) or 240),
             exclude_video_id=video_id,
         )
         if not slot:

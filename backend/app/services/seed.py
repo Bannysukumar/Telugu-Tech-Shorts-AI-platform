@@ -34,7 +34,7 @@ DEFAULT_SETTINGS = {
     "scheduler_enabled": None,
     "daily_video_count": None,
     "publish_times": None,
-    "generate_lead_minutes": 90,
+    "generate_lead_minutes": 240,
     "retry_limit": None,
     "worker_concurrency": None,
     "youtube_default_privacy": None,
@@ -138,6 +138,7 @@ async def seed_defaults() -> None:
         "scheduler_enabled": runtime.scheduler_enabled,
         "daily_video_count": runtime.daily_video_count,
         "publish_times": runtime.publish_time_list,
+        "generate_lead_minutes": runtime.generate_lead_minutes,
         "retry_limit": runtime.job_max_attempts,
         "worker_concurrency": runtime.worker_concurrency,
         "youtube_default_privacy": runtime.youtube_default_privacy,
@@ -163,6 +164,17 @@ async def seed_defaults() -> None:
         stored_timeout = runtime.ollama_timeout_seconds
     if stored_timeout > 90:
         await settings_repo.upsert("ollama_timeout_seconds", 90)
+    # Move generation lead to 4 hours before publish when still on the old 90-min default.
+    try:
+        stored_lead = int(current.get("generate_lead_minutes") or 240)
+    except (TypeError, ValueError):
+        stored_lead = 240
+    if stored_lead <= 90:
+        await settings_repo.upsert("generate_lead_minutes", 240)
+    # Prefer morning 8am slot when still on the old 09:00 default list.
+    stored_times = current.get("publish_times")
+    if stored_times in (None, ["09:00", "14:00", "20:00"], "09:00,14:00,20:00"):
+        await settings_repo.upsert("publish_times", ["08:00", "14:00", "20:00"])
 
     if await db.scheduler_state.count_documents({}) == 0:
         await db.scheduler_state.insert_one(

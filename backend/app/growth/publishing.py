@@ -68,7 +68,7 @@ async def next_deadlines(
     publish_times: list[str] | None = None,
     daily_count: int = 3,
     safety_buffer_minutes: int = 30,
-    generate_lead_minutes: int = 90,
+    generate_lead_minutes: int = 240,
 ) -> list[dict[str, Any]]:
     tz = ZoneInfo(timezone_name or "Asia/Kolkata")
     now_local = datetime.now(tz)
@@ -118,7 +118,7 @@ async def next_available_publish_slot(
     publish_times: list[str] | None = None,
     daily_count: int = 3,
     safety_buffer_minutes: int = 30,
-    generate_lead_minutes: int = 90,
+    generate_lead_minutes: int = 240,
     exclude_video_id=None,
 ) -> dict[str, Any] | None:
     """Pick the soonest free IST publish slot for a finished Short."""

@@ -247,7 +247,7 @@ class AutonomousCycle:
         return topic
 
     async def plan_deadlines(self) -> list[dict[str, Any]]:
-        publish_times = await self._setting("publish_times", ["09:00", "14:00", "20:00"])
+        publish_times = await self._setting("publish_times", ["08:00", "14:00", "20:00"])
         if isinstance(publish_times, str):
             publish_times = [part.strip() for part in publish_times.split(",") if part.strip()]
         deadlines = await next_deadlines(
@@ -256,7 +256,7 @@ class AutonomousCycle:
             publish_times=publish_times,
             daily_count=int(await self._setting("daily_video_count", 3) or 3),
             safety_buffer_minutes=int(await self._setting("publish_safety_buffer_minutes", 30) or 30),
-            generate_lead_minutes=int(await self._setting("generate_lead_minutes", 90) or 90),
+            generate_lead_minutes=int(await self._setting("generate_lead_minutes", 240) or 240),
         )
         for item in deadlines:
             await self.db.generation_deadlines.update_one(

@@ -188,7 +188,7 @@ class GrowthService:
             "daily_video_count": int(await val("daily_video_count", 3) or 3),
             "research_frequency_minutes": int(await val("growth_research_frequency_minutes", 360) or 360),
             "publish_safety_buffer_minutes": int(await val("publish_safety_buffer_minutes", 30) or 30),
-            "generate_lead_minutes": int(await val("generate_lead_minutes", 90) or 90),
+            "generate_lead_minutes": int(await val("generate_lead_minutes", 240) or 240),
             "quality_threshold": int(await val("growth_quality_threshold", 65) or 65),
             "backup_ready_target": int(await val("growth_backup_ready_target", 1) or 1),
             "manual_approval_mode": bool(await val("growth_manual_approval_mode", False)),
@@ -196,7 +196,7 @@ class GrowthService:
             "publishing_optimization_enabled": bool(await val("growth_publishing_optimization", True)),
             "enable_subtitles": bool(await val("subtitles_enabled", True)),
             "timezone": await val("timezone", "Asia/Kolkata"),
-            "publish_times": await val("publish_times", ["09:00", "14:00", "20:00"]),
+            "publish_times": await val("publish_times", ["08:00", "14:00", "20:00"]),
         }
 
     async def update_controls(self, payload: dict[str, Any]) -> dict[str, Any]:
