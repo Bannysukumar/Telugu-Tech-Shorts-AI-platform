@@ -24,7 +24,11 @@ class GenerationPipeline:
 
     async def _set_stage(self, job, video_id, stage: str, progress: int, extra_video: dict | None = None) -> None:
         await self.jobs.jobs.heartbeat(job["_id"], progress=progress, stage=stage)
-        updates = {"updated_at": utcnow(), "current_stage": stage}
+        updates = {
+            "updated_at": utcnow(),
+            "current_stage": stage,
+            "generation_progress": int(progress),
+        }
         # Keep generation_status aligned with the real outcome so published
         # videos never stay stuck on "processing" in the UI.
         if stage in {"PUBLISHED", "SCHEDULED", "VIDEO_VALIDATED"}:
@@ -36,7 +40,7 @@ class GenerationPipeline:
         if extra_video:
             updates.update(extra_video)
         await self.db.videos.update_one({"_id": video_id}, {"$set": updates})
-        await self.jobs.append_log(job["_id"], f"Stage {stage}")
+        await self.jobs.append_log(job["_id"], f"Stage {stage} ({progress}%)")
 
     async def run(self, job: dict) -> None:
         video_id = job["video_id"]
@@ -268,6 +272,8 @@ class GenerationPipeline:
                 "validation": validation,
                 "quality_gate": quality,
                 "error_message": None,
+                "auto_retry": None,
+                "generation_progress": 95,
             },
         )
         await log_activity(

@@ -1,8 +1,10 @@
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, errorMessage, mediaUrl } from "../services/api";
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, statusTone } from "../components/ui";
 import { countdown, formatIst } from "../utils/time";
+import { stageInfo } from "../utils/stages";
 import type { Video } from "../types";
 
 export function DashboardPage() {
@@ -16,30 +18,45 @@ export function DashboardPage() {
 
   const cards = stats.data
     ? [
-        ["Total generated", stats.data.total_generated],
-        ["Total published", stats.data.total_published],
-        ["Scheduled", stats.data.scheduled],
-        ["Processing", stats.data.processing],
-        ["Failed", stats.data.failed],
-        ["Generated today", stats.data.generated_today],
-        ["Published today", stats.data.published_today],
-        ["Topics", stats.data.total_topics],
-        ["Active categories", stats.data.active_categories],
+        { label: "Total generated", value: stats.data.total_generated, to: "/videos" },
+        { label: "Total published", value: stats.data.total_published, to: "/published" },
+        { label: "Scheduled for YouTube", value: stats.data.scheduled, to: "/scheduled" },
+        {
+          label: "Generating now",
+          value: stats.data.processing,
+          to: "/processing",
+          hint: stats.data.processing ? "Open for live % and stage" : "Idle",
+        },
+        { label: "Failed (need check)", value: stats.data.failed, to: "/failed" },
+        { label: "Generated today", value: stats.data.generated_today },
+        { label: "Published today", value: stats.data.published_today },
+        { label: "Topics in library", value: stats.data.total_topics, to: "/topics" },
+        { label: "Active categories", value: stats.data.active_categories, to: "/categories" },
       ]
     : [];
 
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle="Live production metrics from MongoDB." />
+      <PageHeader title="Dashboard" subtitle="At-a-glance channel health. Click a card to dig in." />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {stats.isLoading
           ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)
-          : cards.map(([label, value]) => (
-              <Card key={String(label)}>
-                <p className="text-sm text-slate-400">{label}</p>
-                <p className="mt-2 text-3xl font-semibold">{value as number}</p>
-              </Card>
-            ))}
+          : cards.map((card) => {
+              const body = (
+                <Card className={card.to ? "transition hover:border-sky-500/40" : undefined}>
+                  <p className="text-sm text-slate-400">{card.label}</p>
+                  <p className="mt-2 text-3xl font-semibold">{card.value as number}</p>
+                  {"hint" in card && card.hint ? <p className="mt-1 text-xs text-slate-500">{card.hint}</p> : null}
+                </Card>
+              );
+              return card.to ? (
+                <Link key={card.label} to={card.to}>
+                  {body}
+                </Link>
+              ) : (
+                <div key={card.label}>{body}</div>
+              );
+            })}
       </div>
 
       <div className="mt-6 grid gap-4 xl:grid-cols-2">
@@ -91,7 +108,11 @@ export function DashboardPage() {
                     <p className="truncate font-medium">{video.title}</p>
                     <p className="text-xs text-slate-400">{video.category} · {formatIst(video.created_at)}</p>
                   </div>
-                  <Badge tone={statusTone(video.generation_status)}>{video.generation_status}</Badge>
+                  <Badge tone={statusTone(video.generation_status)}>
+                    {video.generation_status === "processing" || video.generation_status === "pending"
+                      ? stageInfo(video.current_stage).label
+                      : video.generation_status}
+                  </Badge>
                 </div>
               ))}
             </div>

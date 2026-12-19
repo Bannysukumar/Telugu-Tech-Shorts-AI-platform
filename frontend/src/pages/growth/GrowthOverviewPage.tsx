@@ -14,7 +14,7 @@ export function GrowthOverviewPage() {
     <div>
       <PageHeader
         title="Growth Overview"
-        subtitle="Real autonomous pipeline stats from MongoDB and published channel data."
+        subtitle="How the auto channel is doing — topics found, videos made, and what is working."
       />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {[

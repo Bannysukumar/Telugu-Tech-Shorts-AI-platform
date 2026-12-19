@@ -5,7 +5,9 @@ import { toast } from "sonner";
 import { api, errorMessage, mediaUrl } from "../services/api";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton, statusTone } from "../components/ui";
 import { VideoPlayer } from "../components/VideoPlayer";
+import { GenerationProgress } from "../components/GenerationProgress";
 import { formatDuration, formatIst, toLocalInputValue } from "../utils/time";
+import { stageInfo } from "../utils/stages";
 import type { Paginated, Video } from "../types";
 
 export function VideosPage({
@@ -30,6 +32,7 @@ export function VideosPage({
           params: { page, page_size: 12, search, category, ...preset },
         })
       ).data as Paginated<Video>,
+    refetchInterval: preset?.generation_status?.includes("processing") ? 3000 : false,
   });
   const categories = useQuery({ queryKey: ["categories"], queryFn: async () => (await api.get("/categories")).data.items as { id: string; name: string }[] });
 
@@ -78,10 +81,31 @@ export function VideosPage({
               </div>
               <h3 className="font-medium">{video.title}</h3>
               <p className="text-sm text-slate-400">{video.category} · {formatDuration(video.duration)}</p>
-              <div className="mt-2 flex gap-2">
-                <Badge tone={statusTone(video.generation_status)}>{video.generation_status}</Badge>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Badge tone={statusTone(video.generation_status)}>
+                  {video.generation_status === "processing" || video.generation_status === "pending"
+                    ? `${stageInfo(video.current_stage).label} · ${video.generation_progress ?? video.active_job?.progress ?? 0}%`
+                    : video.generation_status}
+                </Badge>
                 <Badge tone={statusTone(video.publishing_status)}>{video.publishing_status}</Badge>
               </div>
+              {(video.generation_status === "processing" || video.generation_status === "pending") && (
+                <div className="mt-3">
+                  <GenerationProgress
+                    stage={video.current_stage || video.active_job?.current_stage}
+                    progress={video.generation_progress ?? video.active_job?.progress}
+                    generationStatus={video.generation_status}
+                    renderProgress={video.render_progress}
+                    errorMessage={video.error_message}
+                    autoRetry={video.auto_retry}
+                    startedAt={video.created_at}
+                    compact
+                  />
+                </div>
+              )}
+              {video.generation_status === "failed" && video.error_message ? (
+                <p className="mt-2 line-clamp-2 text-xs text-rose-300">{video.error_message}</p>
+              ) : null}
               <p className="mt-2 text-xs text-slate-500">{formatIst(video.created_at)}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="secondary" onClick={() => setSelected(video)}>Preview</Button>
@@ -139,7 +163,14 @@ function VideoModal({
   onClose: () => void;
   onAction: (payload: { url: string; body?: unknown }) => void;
 }) {
-  const detail = useQuery({ queryKey: ["video", video.id], queryFn: async () => (await api.get(`/videos/${video.id}`)).data as Video });
+  const detail = useQuery({
+    queryKey: ["video", video.id],
+    queryFn: async () => (await api.get(`/videos/${video.id}`)).data as Video,
+    refetchInterval: (query) => {
+      const status = query.state.data?.generation_status;
+      return status === "processing" || status === "pending" ? 2500 : false;
+    },
+  });
   const data = detail.data || video;
   const [title, setTitle] = useState(data.title);
   const [description, setDescription] = useState(data.description || "");
@@ -175,7 +206,12 @@ function VideoModal({
           posterUrl={data.thumbnail_url}
           generationStatus={data.generation_status}
           publishingStatus={data.publishing_status}
-          renderProgress={(data as Video & { render_progress?: Record<string, number | string> }).render_progress as never}
+          renderProgress={data.render_progress}
+          stage={data.current_stage || data.active_job?.current_stage}
+          progress={data.generation_progress ?? data.active_job?.progress}
+          errorMessage={data.error_message || data.active_job?.error_message}
+          autoRetry={data.auto_retry}
+          startedAt={data.created_at}
         />
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} />

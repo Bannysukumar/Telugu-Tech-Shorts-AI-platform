@@ -32,6 +32,35 @@ export type Video = {
   has_audio?: boolean;
   has_subtitles?: boolean;
   current_stage?: string;
+  generation_progress?: number | null;
+  render_progress?: {
+    current_scene?: number;
+    total_scenes?: number;
+    rendered_frames?: number;
+    total_frames?: number;
+    visual_type?: string;
+    current_scene_type?: string;
+  } | null;
+  auto_retry?: {
+    attempt?: number;
+    max_attempts?: number;
+    reason?: string;
+    heal_actions?: string[];
+    next_retry_at?: string | null;
+    status?: string;
+    code?: string;
+  } | null;
+  active_job?: {
+    id?: string;
+    job_type?: string;
+    status?: string;
+    progress?: number;
+    current_stage?: string;
+    attempts?: number;
+    max_attempts?: number;
+    error_message?: string | null;
+    updated_at?: string | null;
+  } | null;
 };
 
 export type Paginated<T> = {

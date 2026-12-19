@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { mediaUrl } from "../services/api";
 import { Badge, Button } from "./ui";
+import { GenerationProgress, type AutoRetryInfo, type RenderProgress } from "./GenerationProgress";
 
 export function VideoPlayer({
   streamUrl,
@@ -8,18 +9,22 @@ export function VideoPlayer({
   generationStatus,
   publishingStatus,
   renderProgress,
+  stage,
+  progress,
+  errorMessage,
+  autoRetry,
+  startedAt,
 }: {
   streamUrl?: string | null;
   posterUrl?: string | null;
   generationStatus?: string;
   publishingStatus?: string;
-  renderProgress?: {
-    current_scene?: number;
-    total_scenes?: number;
-    rendered_frames?: number;
-    total_frames?: number;
-    visual_type?: string;
-  } | null;
+  renderProgress?: RenderProgress | null;
+  stage?: string | null;
+  progress?: number | null;
+  errorMessage?: string | null;
+  autoRetry?: AutoRetryInfo | null;
+  startedAt?: string | null;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,20 +35,23 @@ export function VideoPlayer({
     if (ref.current) ref.current.playbackRate = speed;
   }, [speed]);
 
-  if (processing) {
+  if (processing || generationStatus === "failed") {
     return (
-      <div className="rounded-xl border border-amber-500/30 bg-navy-900 p-6 text-center">
-        <Badge tone="amber">{generationStatus}</Badge>
-        <p className="mt-3 text-sm text-slate-300">Video is still rendering. Preview unlocks when generation completes.</p>
-        {renderProgress ? (
-          <p className="mt-2 text-xs text-slate-400">
-            Scene {renderProgress.current_scene || 0}/{renderProgress.total_scenes || "?"}
-            {renderProgress.visual_type ? ` · ${renderProgress.visual_type}` : ""}
-            {renderProgress.total_frames
-              ? ` · frames ${renderProgress.rendered_frames || 0}/${renderProgress.total_frames}`
-              : ""}
-          </p>
-        ) : null}
+      <div className="rounded-xl border border-white/10 bg-navy-900 p-5">
+        <GenerationProgress
+          stage={stage}
+          progress={progress}
+          generationStatus={generationStatus}
+          renderProgress={renderProgress}
+          errorMessage={errorMessage}
+          autoRetry={autoRetry}
+          startedAt={startedAt}
+        />
+        <p className="mt-3 text-xs text-slate-500">
+          {generationStatus === "failed"
+            ? "Fix the issue below or use Fix & Retry on the Failed page."
+            : "Preview unlocks automatically when generation finishes."}
+        </p>
       </div>
     );
   }

@@ -24,33 +24,35 @@ import {
   Stethoscope,
 } from "lucide-react";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "../context/AuthContext";
+import { api } from "../services/api";
 import { cn } from "../utils/cn";
 
-type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; section?: string };
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; section?: string; badgeKey?: "processing" | "failed" };
 
 const links: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/videos", label: "All Videos", icon: PlaySquare },
   { to: "/generate", label: "Generate Video", icon: Sparkles },
-  { to: "/processing", label: "Processing", icon: Clapperboard },
-  { to: "/scheduled", label: "Scheduled Videos", icon: CalendarClock },
-  { to: "/published", label: "Published Videos", icon: Youtube },
-  { to: "/failed", label: "Failed Videos", icon: TriangleAlert },
-  { to: "/topics", label: "Topic Library", icon: FolderKanban },
+  { to: "/processing", label: "Processing", icon: Clapperboard, badgeKey: "processing" },
+  { to: "/scheduled", label: "Scheduled", icon: CalendarClock },
+  { to: "/published", label: "Published", icon: Youtube },
+  { to: "/failed", label: "Failed", icon: TriangleAlert, badgeKey: "failed" },
+  { to: "/topics", label: "Topics", icon: FolderKanban },
   { to: "/categories", label: "Categories", icon: Tags },
-  { to: "/youtube", label: "YouTube Channel", icon: Youtube },
-  { to: "/automation", label: "Automation", icon: Clock3 },
-  { to: "/growth", label: "Growth Overview", icon: Rocket, section: "Autonomous Growth" },
-  { to: "/growth/topics", label: "Topic Intelligence", icon: Lightbulb, section: "Autonomous Growth" },
-  { to: "/growth/categories", label: "Category Intelligence", icon: Gauge, section: "Autonomous Growth" },
-  { to: "/growth/content", label: "Content Optimizer", icon: Brain, section: "Autonomous Growth" },
-  { to: "/growth/publishing", label: "Publishing Optimizer", icon: CalendarClock, section: "Autonomous Growth" },
-  { to: "/growth/learning", label: "Learning Center", icon: LineChart, section: "Autonomous Growth" },
-  { to: "/growth/controls", label: "Automation Controls", icon: SlidersHorizontal, section: "Autonomous Growth" },
-  { to: "/diagnostics/rendering", label: "Rendering Diagnostics", icon: Stethoscope },
+  { to: "/youtube", label: "YouTube", icon: Youtube },
+  { to: "/automation", label: "Scheduler", icon: Clock3 },
+  { to: "/growth", label: "Overview", icon: Rocket, section: "Autonomous Growth" },
+  { to: "/growth/topics", label: "Topics AI", icon: Lightbulb, section: "Autonomous Growth" },
+  { to: "/growth/categories", label: "Categories AI", icon: Gauge, section: "Autonomous Growth" },
+  { to: "/growth/content", label: "Content tips", icon: Brain, section: "Autonomous Growth" },
+  { to: "/growth/publishing", label: "Publish times", icon: CalendarClock, section: "Autonomous Growth" },
+  { to: "/growth/learning", label: "Learning", icon: LineChart, section: "Autonomous Growth" },
+  { to: "/growth/controls", label: "Controls", icon: SlidersHorizontal, section: "Autonomous Growth" },
+  { to: "/diagnostics/rendering", label: "Render check", icon: Stethoscope },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
-  { to: "/activity", label: "Activity Logs", icon: Activity },
+  { to: "/activity", label: "Activity", icon: Activity },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
 
@@ -58,6 +60,16 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const stats = useQuery({
+    queryKey: ["nav-stats"],
+    queryFn: async () => (await api.get("/dashboard/stats")).data as { processing?: number; failed?: number },
+    refetchInterval: 5000,
+  });
+
+  const badges = {
+    processing: stats.data?.processing || 0,
+    failed: stats.data?.failed || 0,
+  };
 
   return (
     <div className="flex min-h-screen bg-navy-950">
@@ -76,6 +88,7 @@ export function AppLayout() {
         <nav className="flex-1 space-y-1 overflow-y-auto px-3">
           {links.map((link, index) => {
             const showSection = Boolean(link.section) && links[index - 1]?.section !== link.section;
+            const count = link.badgeKey ? badges[link.badgeKey] : 0;
             return (
               <div key={link.to}>
                 {showSection && !collapsed && (
@@ -92,7 +105,17 @@ export function AppLayout() {
                   }
                 >
                   <link.icon size={18} />
-                  {!collapsed && <span>{link.label}</span>}
+                  {!collapsed && <span className="flex-1">{link.label}</span>}
+                  {!collapsed && count > 0 ? (
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                        link.badgeKey === "failed" ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-200"
+                      )}
+                    >
+                      {count}
+                    </span>
+                  ) : null}
                 </NavLink>
               </div>
             );
@@ -115,7 +138,14 @@ export function AppLayout() {
             <p className="text-sm text-slate-400">Signed in as</p>
             <p className="font-medium">{user?.name || user?.email}</p>
           </div>
-          <div className="rounded-full border border-accent-blue/30 bg-accent-blue/10 px-3 py-1 text-xs text-accent-blue">Asia/Kolkata</div>
+          <div className="flex items-center gap-2">
+            {badges.processing > 0 ? (
+              <NavLink to="/processing" className="rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs text-amber-200">
+                {badges.processing} generating
+              </NavLink>
+            ) : null}
+            <div className="rounded-full border border-accent-blue/30 bg-accent-blue/10 px-3 py-1 text-xs text-accent-blue">Asia/Kolkata</div>
+          </div>
         </header>
         <main className="flex-1 px-4 py-6 md:px-8">
           <Outlet />

@@ -9,11 +9,11 @@ from app.services.job_service import JobService
 from app.services.topic_service import TopicService
 from app.utils.files import delete_if_exists, file_exists, relative_storage_path, resolve_stored_path
 from app.utils.ids import parse_object_id
-from app.utils.serialization import serialize_document
+from app.utils.serialization import serialize_document, serialize_value
 from app.utils.time import utcnow
 
 
-def public_video(doc: dict[str, Any]) -> dict[str, Any]:
+def public_video(doc: dict[str, Any], active_job: dict[str, Any] | None = None) -> dict[str, Any]:
     data = serialize_document(doc) or {}
     data["has_video"] = file_exists(doc.get("video_path"))
     data["has_audio"] = file_exists(doc.get("audio_path"))
@@ -22,6 +22,24 @@ def public_video(doc: dict[str, Any]) -> dict[str, Any]:
     data["stream_url"] = f"/api/v1/videos/{data['id']}/stream" if data["has_video"] else None
     data["thumbnail_url"] = f"/api/v1/videos/{data['id']}/thumbnail" if data["has_thumbnail"] else None
     data["download_url"] = f"/api/v1/videos/{data['id']}/download" if data["has_video"] else None
+    if data.get("generation_progress") is None and active_job and active_job.get("progress") is not None:
+        data["generation_progress"] = active_job.get("progress")
+    if active_job:
+        data["active_job"] = {
+            "id": str(active_job.get("_id") or active_job.get("id") or ""),
+            "job_type": active_job.get("job_type"),
+            "status": active_job.get("status"),
+            "progress": active_job.get("progress"),
+            "current_stage": active_job.get("current_stage"),
+            "attempts": active_job.get("attempts"),
+            "max_attempts": active_job.get("max_attempts"),
+            "error_message": active_job.get("error_message"),
+            "updated_at": serialize_value(active_job.get("updated_at")),
+        }
+        if not data.get("current_stage") and active_job.get("current_stage"):
+            data["current_stage"] = active_job.get("current_stage")
+        if data.get("generation_progress") is None:
+            data["generation_progress"] = active_job.get("progress")
     for secret in ("video_path", "audio_path", "subtitle_path", "thumbnail_path", "script_path"):
         data.pop(secret, None)
     return data
@@ -46,9 +64,11 @@ class VideoService:
         if params.category:
             query["category"] = params.category
         if params.generation_status:
-            query["generation_status"] = params.generation_status
+            statuses = [part.strip() for part in str(params.generation_status).split(",") if part.strip()]
+            query["generation_status"] = statuses[0] if len(statuses) == 1 else {"$in": statuses}
         if params.publishing_status:
-            query["publishing_status"] = params.publishing_status
+            statuses = [part.strip() for part in str(params.publishing_status).split(",") if part.strip()]
+            query["publishing_status"] = statuses[0] if len(statuses) == 1 else {"$in": statuses}
         sort_field = params.sort_by if params.sort_by in {"created_at", "title", "duration", "scheduled_publish_at"} else "created_at"
         sort_dir = -1 if params.sort_dir != "asc" else 1
         items, total = await self.videos.list_videos(
@@ -58,19 +78,37 @@ class VideoService:
             sort_field=sort_field,
             sort_dir=sort_dir,
         )
+        jobs_by_video = await self._active_jobs_for_videos([item["_id"] for item in items])
         return {
-            "items": [public_video(item) for item in items],
+            "items": [public_video(item, jobs_by_video.get(str(item["_id"]))) for item in items],
             "total": total,
             "page": params.page,
             "page_size": params.page_size,
             "pages": max(1, (total + params.page_size - 1) // params.page_size),
         }
 
+    async def _active_jobs_for_videos(self, video_ids: list) -> dict[str, dict]:
+        if not video_ids:
+            return {}
+        cursor = self.jobs.jobs.collection.find(
+            {
+                "video_id": {"$in": video_ids},
+                "status": {"$in": ["queued", "running"]},
+            }
+        ).sort("updated_at", -1)
+        mapping: dict[str, dict] = {}
+        async for job in cursor:
+            key = str(job.get("video_id"))
+            if key not in mapping:
+                mapping[key] = job
+        return mapping
+
     async def get_video(self, video_id: str, include_script: bool = True) -> dict:
         doc = await self.videos.find_by_id(parse_object_id(video_id))
         if not doc:
             raise NotFoundError("Video not found")
-        data = public_video(doc)
+        jobs = await self._active_jobs_for_videos([doc["_id"]])
+        data = public_video(doc, jobs.get(str(doc["_id"])))
         if include_script:
             data["script"] = doc.get("script")
             data["description"] = doc.get("description")

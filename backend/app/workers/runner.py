@@ -73,12 +73,23 @@ async def process_once(worker_id: str) -> bool:
                 "error_message": None,
             },
         )
+        await db.videos.update_one(
+            {"_id": job["video_id"]},
+            {"$set": {"auto_retry": None, "error_message": None, "updated_at": utcnow()}},
+        )
     except Exception as exc:
+        from app.workers.auto_heal import apply_auto_heal
+
         attempts = job.get("attempts", 1)
         max_attempts = job.get("max_attempts", settings.job_max_attempts)
         message = str(exc)
         await jobs.append_log(job["_id"], f"Error: {message}")
-        if attempts < max_attempts:
+        heal = await apply_auto_heal(db, job["video_id"], message, attempts, max_attempts)
+        classification = heal["classification"]
+        if heal["heal_actions"]:
+            await jobs.append_log(job["_id"], f"Auto-heal: {', '.join(heal['heal_actions'])}")
+
+        if classification.get("retryable") and attempts < max_attempts:
             delay = min(300, 2 ** attempts)
             await jobs.jobs.update_by_id(
                 job["_id"],
@@ -90,6 +101,18 @@ async def process_once(worker_id: str) -> bool:
                     "retry_after": utcnow(),
                 },
             )
+            await db.videos.update_one(
+                {"_id": job["video_id"]},
+                {
+                    "$set": {
+                        "auto_retry.next_retry_at": utcnow(),
+                        "auto_retry.status": "retrying",
+                        "updated_at": utcnow(),
+                    },
+                    "$inc": {"retry_count": 1},
+                },
+            )
+            await jobs.append_log(job["_id"], f"Auto-retry scheduled in {delay}s (attempt {attempts}/{max_attempts})")
             await asyncio.sleep(delay)
         else:
             await jobs.jobs.update_by_id(
@@ -109,6 +132,7 @@ async def process_once(worker_id: str) -> bool:
                         "generation_status": "failed" if job["job_type"] != "upload_video" else "completed",
                         "publishing_status": "failed" if job["job_type"] in {"upload_video", "retry_upload"} else "draft",
                         "error_message": message,
+                        "auto_retry.status": "exhausted" if classification.get("retryable") else "needs_manual_fix",
                         "updated_at": utcnow(),
                     },
                     "$inc": {"retry_count": 1},
