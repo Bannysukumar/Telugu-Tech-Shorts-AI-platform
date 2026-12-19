@@ -26,8 +26,15 @@ export function ScheduledPage() {
       (await api.get("/videos", { params: { publishing_status: "scheduled", page_size: 50 } })).data.items as Video[],
     refetchInterval: 30_000,
   });
+  const youtube = useQuery({
+    queryKey: ["youtube"],
+    queryFn: async () => (await api.get("/youtube/status")).data as { connected?: boolean; configured?: boolean; channel?: { channel_name?: string } | null },
+    refetchInterval: 60_000,
+  });
 
   const items = videos.data || [];
+  const ytConnected = Boolean(youtube.data?.connected);
+  const blockedCount = items.filter((v) => !v.youtube_video_id).length;
 
   return (
     <div>
@@ -42,6 +49,31 @@ export function ScheduledPage() {
           ) : null
         }
       />
+
+      {!youtube.isLoading && youtube.data && !ytConnected ? (
+        <Card className="mb-4 border-amber-500/30 bg-amber-500/10">
+          <p className="font-display text-base font-semibold text-amber-100">Not publishing — YouTube channel is not connected</p>
+          <p className="mt-1 text-sm text-ink-300">
+            {blockedCount ? `${blockedCount} Short${blockedCount === 1 ? "" : "s"} ` : "Videos "}
+            are booked locally, but nothing can reach YouTube until you connect the channel.
+            After you connect, uploads retry automatically.
+          </p>
+          <div className="mt-3">
+            <Link to="/youtube">
+              <Button>Connect YouTube</Button>
+            </Link>
+          </div>
+        </Card>
+      ) : null}
+
+      {ytConnected && blockedCount ? (
+        <Card className="mb-4 border-accent-blue/30 bg-accent-blue/10">
+          <p className="text-sm text-ink-200">
+            Channel connected{youtube.data?.channel?.channel_name ? ` as ${youtube.data.channel.channel_name}` : ""}.
+            {" "}{blockedCount} Short{blockedCount === 1 ? "" : "s"} still waiting to upload — the scheduler will flush them shortly.
+          </p>
+        </Card>
+      ) : null}
 
       {videos.isLoading ? (
         <div className="space-y-3">
@@ -61,6 +93,7 @@ export function ScheduledPage() {
           <ScheduledCard
             key={video.id}
             video={video}
+            youtubeConnected={ytConnected}
             onChanged={() => queryClient.invalidateQueries({ queryKey: ["scheduled"] })}
           />
         ))}
@@ -69,7 +102,15 @@ export function ScheduledPage() {
   );
 }
 
-function ScheduledCard({ video, onChanged }: { video: Video; onChanged: () => void }) {
+function ScheduledCard({
+  video,
+  youtubeConnected,
+  onChanged,
+}: {
+  video: Video;
+  youtubeConnected: boolean;
+  onChanged: () => void;
+}) {
   const [parts, setParts] = useState<Schedule12Parts>(() => toSchedule12Parts(video.scheduled_publish_at));
   const [busy, setBusy] = useState<"save" | "publish" | "cancel" | null>(null);
 
@@ -144,6 +185,13 @@ function ScheduledCard({ video, onChanged }: { video: Video; onChanged: () => vo
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Badge tone={statusTone(video.publishing_status)}>{video.publishing_status || "scheduled"}</Badge>
               <Badge tone="blue">{preview.period}</Badge>
+              {!video.youtube_video_id ? (
+                <Badge tone={youtubeConnected ? "blue" : "amber"}>
+                  {youtubeConnected ? "Upload pending" : "Blocked — no YouTube"}
+                </Badge>
+              ) : (
+                <Badge tone="green">On YouTube</Badge>
+              )}
             </div>
             <h3 className="font-display text-base font-semibold leading-snug text-ink-50 line-clamp-2 sm:text-lg">
               {video.title || "Untitled Short"}
@@ -152,6 +200,14 @@ function ScheduledCard({ video, onChanged }: { video: Video; onChanged: () => vo
               <CalendarClock size={14} className="shrink-0 text-accent-blue" />
               <span>Goes live {formatFriendlyIst(video.scheduled_publish_at)}</span>
             </p>
+            {!video.youtube_video_id && !youtubeConnected ? (
+              <p className="mt-2 text-xs text-amber-200/90">
+                Local schedule only. Connect YouTube to upload this Short.
+              </p>
+            ) : null}
+            {video.error_message ? (
+              <p className="mt-2 text-xs text-rose-200/90 line-clamp-2">{video.error_message}</p>
+            ) : null}
             {video.category ? <p className="mt-1 text-xs text-ink-500">{video.category}</p> : null}
             <Link
               to={`/videos/${video.id}`}

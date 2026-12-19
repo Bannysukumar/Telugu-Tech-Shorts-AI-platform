@@ -29,7 +29,7 @@ class JobService:
             if existing:
                 return serialize_document(existing)
         active = await self.jobs.find_active_for_video(video_id)
-        if active and job_type != "upload_video":
+        if active and job_type not in {"upload_video", "retry_upload"}:
             raise ConflictError("A job is already running for this video")
         now = utcnow()
         doc = {

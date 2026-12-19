@@ -173,12 +173,53 @@ class SchedulerService:
             scheduled.append({"video_id": str(video["_id"]), "slot": slot.get("slot"), "publish_at": publish_at.isoformat()})
         return scheduled
 
+    async def _flush_pending_youtube_uploads(self) -> list[dict]:
+        """Push locally-scheduled Shorts to YouTube once the channel is connected."""
+        from app.youtube.client import YouTubeServiceClient
+
+        status = await YouTubeServiceClient().status()
+        if not status.get("connected"):
+            return []
+
+        cursor = self.db.videos.find(
+            {
+                "publishing_status": "scheduled",
+                "generation_status": "completed",
+                "$or": [{"youtube_video_id": None}, {"youtube_video_id": {"$exists": False}}, {"youtube_video_id": ""}],
+            }
+        ).limit(5)
+        flushed: list[dict] = []
+        async for video in cursor:
+            active = await self.db.jobs.find_one(
+                {
+                    "video_id": video["_id"],
+                    "job_type": {"$in": ["upload_video", "retry_upload"]},
+                    "status": {"$in": ["queued", "running"]},
+                }
+            )
+            if active:
+                continue
+            try:
+                job = await self.videos.jobs.enqueue(
+                    job_type="retry_upload",
+                    video_id=video["_id"],
+                    payload={"mode": "schedule", "action": "flush_pending"},
+                    dedupe_key=f"flush-upload:{video['_id']}:{int(utcnow().timestamp()) // 300}",
+                )
+                flushed.append({"video_id": str(video["_id"]), "job_id": str(job.get("_id") or job.get("id") or "")})
+            except Exception:
+                continue
+        return flushed
+
     async def tick(self) -> list[dict]:
         state = await self.get_state()
         if not state["enabled"]:
             return []
         if not state.get("autonomous_enabled", True):
             return []
+
+        # Always try to finish uploads that were deferred while YouTube was disconnected.
+        await self._flush_pending_youtube_uploads()
 
         await self._maybe_research()
         await self._maybe_learn()

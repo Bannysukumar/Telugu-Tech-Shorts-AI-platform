@@ -505,7 +505,14 @@ class GenerationPipeline:
         description = video.get("description") or ""
         if video.get("hashtags"):
             description = f"{description}\n\n{' '.join(video['hashtags'])}"
-        scheduled = mode == "schedule" and publish_at is not None
+        scheduled = mode in {"schedule", "retry"} and publish_at is not None
+        # YouTube rejects past publishAt — overdue slots go live immediately.
+        if scheduled and publish_at is not None:
+            due_at = ensure_utc(publish_at)
+            if due_at and due_at <= utcnow():
+                scheduled = False
+                mode = "publish"
+                await self.jobs.append_log(job["_id"], "Scheduled time already passed — publishing now")
         try:
             client = YouTubeServiceClient()
             result = await client.upload_video(
