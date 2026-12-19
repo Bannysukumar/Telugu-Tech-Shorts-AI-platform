@@ -10,9 +10,10 @@ export type StageInfo = {
 export const GENERATION_STAGES: StageInfo[] = [
   { key: "PENDING", label: "Queued", detail: "Waiting for a free worker", order: 0 },
   { key: "TOPIC_SELECTED", label: "Topic ready", detail: "Topic locked for this Short", order: 1 },
-  { key: "SCRIPT_GENERATED", label: "Writing script", detail: "Telugu narration draft", order: 2 },
-  { key: "METADATA_OPTIMIZED", label: "Viral packaging", detail: "Title, description, hashtags for likes", order: 3 },
-  { key: "VOICE_GENERATED", label: "Creating voice", detail: "Telugu TTS audio", order: 4 },
+  { key: "SCRIPT_GENERATING", label: "Writing script", detail: "AI drafting Telugu narration", order: 2 },
+  { key: "SCRIPT_GENERATED", label: "Script ready", detail: "Telugu narration draft saved", order: 3 },
+  { key: "METADATA_OPTIMIZED", label: "Viral packaging", detail: "Title, description, hashtags for likes", order: 4 },
+  { key: "VOICE_GENERATED", label: "Creating voice", detail: "Telugu TTS audio", order: 5 },
   { key: "SCENE_PLANNING", label: "Planning scenes", detail: "Building visual timeline", order: 5 },
   { key: "ANIMATION_RENDERING", label: "Rendering video", detail: "Drawing frames + motion", order: 6 },
   { key: "AUDIO_SYNC", label: "Syncing audio", detail: "Matching voice to visuals", order: 7 },
@@ -115,6 +116,7 @@ export function friendlyError(message?: string | null): { title: string; hint: s
 const STAGE_ETA_SECONDS: Record<string, number> = {
   PENDING: 420,
   TOPIC_SELECTED: 360,
+  SCRIPT_GENERATING: 240,
   SCRIPT_GENERATED: 300,
   METADATA_OPTIMIZED: 280,
   VOICE_GENERATED: 240,

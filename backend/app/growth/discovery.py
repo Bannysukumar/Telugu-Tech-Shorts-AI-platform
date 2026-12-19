@@ -31,6 +31,16 @@ def infer_category(text: str, fallback: str = "Programming") -> str:
     return best
 
 
+_QUESTION_LEAD = re.compile(
+    r"^(how|what|why|when|where|who|which|can|should|could|would|is|are|do|does|did|help|anyone)\b",
+    re.I,
+)
+_BAD_SUBJECT = re.compile(
+    r"\b(ask hn|show hn|tell hn|hiring|who is hiring|remote|salary|layoff|meme|poll)\b",
+    re.I,
+)
+
+
 def subject_from_title(title: str) -> str:
     text = _TAG.sub("", title or "").strip()
     text = re.sub(r"^(show hn|ask hn|tell hn):\s*", "", text, flags=re.I)
@@ -42,9 +52,27 @@ def subject_from_title(title: str) -> str:
     return text[:80]
 
 
+def is_teachable_subject(subject: str) -> bool:
+    """Reject conversational / Ask-HN phrases that make nonsense Shorts topics."""
+    text = (subject or "").strip()
+    if len(text) < 3 or len(text) > 60:
+        return False
+    words = text.split()
+    if len(words) < 1 or len(words) > 5:
+        return False
+    if _BAD_SUBJECT.search(text):
+        return False
+    if _QUESTION_LEAD.search(text):
+        return False
+    # Prefer subjects that look like a tech noun/phrase (letter or #/+).
+    if not re.search(r"[A-Za-z#+\.]", text):
+        return False
+    return True
+
+
 def educational_topics_from_subject(subject: str, category: str, source: str, evidence: str) -> list[dict[str, Any]]:
     subject = subject_from_title(subject)
-    if len(subject) < 3:
+    if not is_teachable_subject(subject):
         return []
     ideas: list[dict[str, Any]] = []
     for template in BEGINNER_TOPIC_TEMPLATES[:3]:

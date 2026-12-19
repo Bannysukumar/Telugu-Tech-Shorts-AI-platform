@@ -47,7 +47,8 @@ class OllamaClient:
             "model": model,
             "stream": False,
             "format": "json",
-            "options": {"temperature": min(temperature, 0.3), "num_predict": 1400},
+            # Keep completions short so bad JSON fails over to the guaranteed fallback quickly.
+            "options": {"temperature": min(temperature, 0.3), "num_predict": 900},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},

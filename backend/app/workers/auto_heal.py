@@ -18,7 +18,22 @@ def classify_error(message: str) -> dict[str, Any]:
         return {"code": "quality_gate", "retryable": True, "heal": ["clear_video", "clear_thumbnail"]}
     if any(token in text for token in ("render", "ffmpeg", "silent render", "visual validation")):
         return {"code": "render_failed", "retryable": True, "heal": ["clear_video", "clear_thumbnail", "clear_subtitles"]}
-    if "telugu" in text or "script failed" in text:
+    if any(
+        token in text
+        for token in (
+            "telugu",
+            "script failed",
+            "script generation",
+            "malformed json",
+            "invalid_ai_json",
+            "expecting ',' delimiter",
+            "delimiter",
+            "json",
+            "incomplete_script",
+            "script_too_short",
+            "script_not_telugu",
+        )
+    ):
         return {"code": "script_validation", "retryable": True, "heal": ["clear_script"]}
     if any(token in text for token in ("timeout", "timed out", "connection", "temporarily", "502", "503", "504")):
         return {"code": "transient", "retryable": True, "heal": []}

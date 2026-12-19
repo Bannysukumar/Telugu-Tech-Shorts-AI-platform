@@ -109,6 +109,8 @@ class GenerationPipeline:
             cursor = self.db.script_versions.find({"topic": video["topic"]}).sort("created_at", -1).limit(3)
             async for item in cursor:
                 previous.append(str((item.get("script") or {}).get("explanation", "")))
+            await self._set_stage(job, video_id, "SCRIPT_GENERATING", 12)
+            await self.jobs.append_log(job["_id"], f"Writing script for: {video.get('topic')}")
             generator = ScriptGenerator()
             script = await generator.generate(
                 topic=video["topic"],
@@ -118,6 +120,11 @@ class GenerationPipeline:
                 include_code=bool(video.get("include_code_example", True)),
                 previous_explanations=previous,
             )
+            if script.get("fallback_script"):
+                await self.jobs.append_log(
+                    job["_id"],
+                    f"Used guaranteed Telugu fallback script ({script.get('fallback_reason', 'ai_failed')})",
+                )
             version_count = await self.db.script_versions.count_documents({"video_id": video_id})
             script_path = asset_path("scripts", asset_id, "json")
             script_path.write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")

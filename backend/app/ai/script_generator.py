@@ -154,7 +154,7 @@ class ScriptGenerator:
         duration_seconds: int,
         include_code: bool,
         previous_explanations: list[str] | None = None,
-        retries: int = 2,
+        retries: int = 1,
     ) -> dict[str, Any]:
         from app.growth.content_optimizer import build_retention_prompt, enhance_script_metadata, script_quality_score
 
@@ -169,7 +169,8 @@ class ScriptGenerator:
             previous_explanations=previous_explanations or [],
         )
         last_error: Exception | None = None
-        for _ in range(retries):
+        # One AI attempt then guaranteed fallback — endless Ollama JSON loops look "stuck" in the UI.
+        for _ in range(max(1, retries)):
             try:
                 raw = await self.client.generate_json(prompt, SYSTEM_PROMPT)
                 script = validate_script(raw, duration_seconds, include_code)
