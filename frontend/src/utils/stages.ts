@@ -108,23 +108,55 @@ export function friendlyError(message?: string | null): { title: string; hint: s
   };
 }
 
-export function estimateRemainingSeconds(progress?: number | null, startedAt?: string | null) {
+export function estimateRemainingSeconds(
+  progress?: number | null,
+  startedAt?: string | null,
+  render?: { rendered_frames?: number; total_frames?: number } | null
+) {
   const pct = Math.max(1, Math.min(99, Number(progress) || 0));
-  if (!startedAt) {
+  const elapsed = startedAt ? (Date.now() - new Date(startedAt).getTime()) / 1000 : 0;
+
+  // Frame-based estimate during animation is usually the most accurate.
+  if (render?.total_frames && render.rendered_frames != null && render.rendered_frames > 5 && elapsed > 8) {
+    const framePct = render.rendered_frames / Math.max(1, render.total_frames);
+    if (framePct > 0.02 && framePct < 0.99) {
+      const total = elapsed / framePct;
+      // Animation is ~half the wall-clock after voice; keep a small post-render buffer.
+      const remainingRender = Math.max(5, total - elapsed);
+      const postBuffer = Math.round((1 - framePct) * 45);
+      return Math.max(10, remainingRender + postBuffer);
+    }
+  }
+
+  if (!startedAt || elapsed < 8 || pct < 5) {
     // Rough default: full pipeline ~8–12 minutes
     return Math.round(((100 - pct) / 100) * 10 * 60);
   }
-  const elapsed = (Date.now() - new Date(startedAt).getTime()) / 1000;
-  if (elapsed < 5 || pct < 3) return Math.round(((100 - pct) / 100) * 10 * 60);
   const total = elapsed / (pct / 100);
   return Math.max(5, Math.round(total - elapsed));
 }
 
 export function formatEta(seconds: number) {
-  if (seconds < 60) return `~${seconds}s left`;
+  if (seconds < 60) return `~${Math.max(1, seconds)}s left`;
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
-  return mins >= 10 ? `~${mins} min left` : `~${mins}m ${secs}s left`;
+  if (mins >= 60) {
+    const hours = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return `~${hours}h ${rem}m left`;
+  }
+  return mins >= 10 ? `~${mins} min left` : `~${mins}m ${secs.toString().padStart(2, "0")}s left`;
+}
+
+export function formatFinishClock(seconds: number, now = Date.now()) {
+  const finish = new Date(now + Math.max(0, seconds) * 1000);
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  }).format(finish);
 }
 
 export function recommendedRetryAction(stage?: string | null, error?: string | null): "regenerate-video" | "regenerate-script" | "regenerate-voice" | "regenerate-animation" | "retry-upload" {

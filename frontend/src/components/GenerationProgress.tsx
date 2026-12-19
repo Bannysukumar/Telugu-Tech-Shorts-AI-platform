@@ -2,6 +2,7 @@ import { Badge } from "./ui";
 import {
   estimateRemainingSeconds,
   formatEta,
+  formatFinishClock,
   friendlyError,
   GENERATION_STAGES,
   stageInfo,
@@ -34,6 +35,7 @@ export function GenerationProgress({
   autoRetry,
   startedAt,
   compact = false,
+  nowMs,
 }: {
   stage?: string | null;
   progress?: number | null;
@@ -43,14 +45,18 @@ export function GenerationProgress({
   autoRetry?: AutoRetryInfo | null;
   startedAt?: string | null;
   compact?: boolean;
+  nowMs?: number;
 }) {
   const info = stageInfo(stage || (generationStatus === "pending" ? "PENDING" : "ANIMATION_RENDERING"));
   const pct = Math.max(0, Math.min(100, Math.round(Number(progress) || inferProgress(stage, renderProgress))));
   const remaining = Math.max(0, 100 - pct);
-  const eta = formatEta(estimateRemainingSeconds(pct, startedAt));
+  const remainingSeconds = estimateRemainingSeconds(pct, startedAt, renderProgress);
+  const eta = formatEta(remainingSeconds);
+  const finishAt = formatFinishClock(remainingSeconds, nowMs || Date.now());
   const failed = generationStatus === "failed" || stage === "FAILED" || stage === "QUALITY_GATE_FAILED";
   const retrying = Boolean(autoRetry?.status === "retrying" || (autoRetry?.attempt && generationStatus === "processing"));
   const error = failed || retrying ? friendlyError(errorMessage || autoRetry?.reason) : null;
+  const done = !failed && pct >= 100;
 
   const pipeline = GENERATION_STAGES.filter((s) =>
     ["TOPIC_SELECTED", "SCRIPT_GENERATED", "VOICE_GENERATED", "ANIMATION_RENDERING", "QUALITY_VALIDATION", "VIDEO_VALIDATED", "UPLOADING", "PUBLISHED"].includes(s.key)
@@ -59,21 +65,34 @@ export function GenerationProgress({
   return (
     <div className={compact ? "space-y-2" : "space-y-4"}>
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={failed ? "rose" : retrying ? "amber" : pct >= 100 ? "green" : "blue"}>
-          {failed ? "Failed" : retrying ? "Auto-retrying" : pct >= 100 ? "Done" : "In progress"}
+        <Badge tone={failed ? "rose" : retrying ? "amber" : done ? "green" : "blue"}>
+          {failed ? "Failed" : retrying ? "Auto-retrying" : done ? "Done" : "In progress"}
         </Badge>
-        <span className="text-sm font-medium text-slate-100">{info.label}</span>
-        <span className="text-xs text-slate-400">{info.detail}</span>
+        <span className="text-sm font-medium text-ink-50">{info.label}</span>
+        <span className="text-xs text-ink-400">{info.detail}</span>
       </div>
 
+      {!failed && !done ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="rounded-xl border border-accent-blue/25 bg-accent-blue/10 px-3 py-2">
+            <p className="text-[11px] text-ink-400">Estimated time left</p>
+            <p className="font-display text-lg font-semibold text-accent-blue">{eta}</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-navy-900/70 px-3 py-2">
+            <p className="text-[11px] text-ink-400">Should finish around</p>
+            <p className="font-display text-lg font-semibold text-ink-50">{finishAt} IST</p>
+          </div>
+        </div>
+      ) : null}
+
       <div>
-        <div className="mb-1 flex items-center justify-between text-xs text-slate-400">
+        <div className="mb-1 flex items-center justify-between text-xs text-ink-400">
           <span>{pct}% complete</span>
-          <span>{remaining}% remaining · {eta}</span>
+          <span>{remaining}% remaining</span>
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${failed ? "bg-rose-500" : "bg-gradient-to-r from-sky-400 to-violet-400"}`}
+            className={`h-full rounded-full transition-[width] duration-500 ${failed ? "bg-accent-coral" : "bg-gradient-to-r from-sky-400 to-violet-400"}`}
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -82,13 +101,13 @@ export function GenerationProgress({
       {!compact ? (
         <div className="grid grid-cols-4 gap-1 sm:grid-cols-8">
           {pipeline.map((step) => {
-            const done = info.order > step.order || pct >= 100;
+            const stepDone = info.order > step.order || pct >= 100;
             const active = info.key === step.key || (info.order === step.order && pct < 100);
             return (
               <div
                 key={step.key}
                 className={`rounded-lg px-1.5 py-1 text-center text-[10px] leading-tight ${
-                  done ? "bg-emerald-500/15 text-emerald-300" : active ? "bg-sky-500/20 text-sky-200" : "bg-white/5 text-slate-500"
+                  stepDone ? "bg-emerald-500/15 text-emerald-300" : active ? "bg-sky-500/20 text-sky-200" : "bg-white/5 text-slate-500"
                 }`}
                 title={step.detail}
               >
@@ -100,7 +119,7 @@ export function GenerationProgress({
       ) : null}
 
       {renderProgress?.total_frames || renderProgress?.total_scenes ? (
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-ink-400">
           {renderProgress.total_scenes
             ? `Scene ${renderProgress.current_scene || 0} of ${renderProgress.total_scenes}`
             : null}
