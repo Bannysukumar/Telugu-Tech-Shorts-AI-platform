@@ -1,4 +1,3 @@
-import json
 from typing import Any, Optional
 
 import httpx
@@ -48,7 +47,7 @@ class OllamaClient:
             "model": model,
             "stream": False,
             "format": "json",
-            "options": {"temperature": temperature, "num_predict": 2800},
+            "options": {"temperature": min(temperature, 0.35), "num_predict": 2200},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
@@ -65,21 +64,12 @@ class OllamaClient:
 
 
 def _parse_json_content(content: str) -> dict[str, Any]:
-    text = (content or "").strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.lower().startswith("json"):
-            text = text[4:]
-        text = text.strip()
+    from app.ai.json_repair import repair_and_load_json
+
     try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start >= 0 and end > start:
-            data = json.loads(text[start : end + 1])
-        else:
-            raise AppError("Ollama returned malformed JSON", status_code=502, code="invalid_ai_json") from exc
+        data = repair_and_load_json(content)
+    except Exception as exc:  # noqa: BLE001
+        raise AppError(f"Ollama returned malformed JSON: {exc}", status_code=502, code="invalid_ai_json") from exc
     if not isinstance(data, dict):
         raise AppError("Ollama JSON root must be an object", status_code=502, code="invalid_ai_json")
     return data

@@ -40,8 +40,17 @@ export function ProcessingPage() {
       : 0;
   const longestEtaSeconds = items.reduce((max, item) => {
     const progress = item.generation_progress ?? item.active_job?.progress ?? 0;
-    const started = item.active_job?.updated_at && progress > 5 ? item.created_at : item.created_at;
-    return Math.max(max, estimateRemainingSeconds(progress, started, item.render_progress));
+    const stage = item.current_stage || item.active_job?.current_stage || item.generation_status;
+    const started = item.active_job?.updated_at || item.created_at;
+    const retrying = Boolean(item.auto_retry?.status === "retrying" || item.auto_retry?.attempt);
+    return Math.max(
+      max,
+      estimateRemainingSeconds(progress, started, item.render_progress, {
+        stage,
+        activityAt: item.active_job?.updated_at || item.created_at,
+        retrying,
+      })
+    );
   }, 0);
 
   return (
@@ -87,7 +96,7 @@ export function ProcessingPage() {
         {items.map((video) => {
           const progress = video.generation_progress ?? video.active_job?.progress ?? 0;
           const stage = video.current_stage || video.active_job?.current_stage || video.generation_status;
-          const startedAt = video.created_at;
+          const startedAt = video.active_job?.updated_at || video.created_at;
           return (
             <Card key={video.id}>
               <div className="flex flex-col gap-4 lg:flex-row">

@@ -23,11 +23,20 @@ def _escape_subtitles_path(path: Path) -> str:
 
 
 class VideoEngine:
-    def __init__(self, width: int = 1080, height: int = 1920, fps: int = 30, bitrate: str = "6M"):
+    def __init__(
+        self,
+        width: int = 1080,
+        height: int = 1920,
+        fps: int = 24,
+        bitrate: str = "5M",
+        frame_stride: int = 2,
+    ):
         self.width = width
         self.height = height
-        self.fps = fps
+        self.fps = max(12, int(fps or 24))
         self.bitrate = bitrate
+        # Render every Nth unique frame and duplicate — big speed win for Shorts.
+        self.frame_stride = max(1, min(4, int(frame_stride or 1)))
         self.renderer = SceneRenderer(width, height)
 
     def render(
@@ -94,7 +103,9 @@ class VideoEngine:
             "-pix_fmt",
             "yuv420p",
             "-preset",
-            "veryfast",
+            "ultrafast",
+            "-tune",
+            "fastdecode",
             "-b:v",
             self.bitrate,
             str(silent_video),
@@ -104,13 +115,18 @@ class VideoEngine:
         total_frames = max(int(duration * self.fps), self.fps * 8)
         sample_frames: list = []
         sample_every = max(total_frames // 6, 1)
+        stride = self.frame_stride
         try:
-            for frame_index in range(total_frames):
+            frame_index = 0
+            while frame_index < total_frames:
                 now = frame_index / self.fps
                 t_global = frame_index / max(total_frames - 1, 1)
                 scene, local_t = scene_at(timeline, now)
                 image = self.renderer.render(scene, local_t, t_global, visual, code_text, category=category)
-                process.stdin.write(image.tobytes())
+                payload = image.tobytes()
+                copies = min(stride, total_frames - frame_index)
+                for _ in range(copies):
+                    process.stdin.write(payload)
                 if frame_index % sample_every == 0 and len(sample_frames) < 6:
                     sample_frames.append(image.copy())
                 if frame_index % max(self.fps, 1) == 0:
@@ -127,10 +143,11 @@ class VideoEngine:
                             "current_scene": scene_idx,
                             "current_scene_type": scene.get("type"),
                             "visual_type": scene.get("visual_type"),
-                            "rendered_frames": frame_index + 1,
+                            "rendered_frames": min(frame_index + copies, total_frames),
                             "total_frames": total_frames,
                         }
                     )
+                frame_index += copies
             process.stdin.close()
             stderr = process.stderr.read().decode("utf-8", errors="ignore") if process.stderr else ""
             code = process.wait(timeout=600)
@@ -143,6 +160,7 @@ class VideoEngine:
         report({"stage": "AUDIO_SYNC", "progress": 78, "rendered_frames": total_frames, "total_frames": total_frames})
         mux_args = ["-i", str(silent_video), "-i", str(audio_path)]
         filter_args: list[str] = []
+        video_codec = ["-c:v", "copy"]
         if burn_subtitles:
             # Captions stay near the bottom — PlayRes matches canvas so MarginV is correct.
             style = (
@@ -151,12 +169,12 @@ class VideoEngine:
                 "MarginL=70,MarginR=70,MarginV=120,Alignment=2,PlayResX=1080,PlayResY=1920"
             )
             filter_args = ["-vf", f"subtitles='{_escape_subtitles_path(subtitle_path)}':force_style='{style}'"]
+            video_codec = ["-c:v", "libx264", "-preset", "ultrafast", "-b:v", self.bitrate, "-pix_fmt", "yuv420p"]
         run_ffmpeg(
             [
                 *mux_args,
                 *filter_args,
-                "-c:v",
-                "libx264",
+                *video_codec,
                 "-c:a",
                 "aac",
                 "-b:a",
@@ -164,8 +182,6 @@ class VideoEngine:
                 "-shortest",
                 "-movflags",
                 "+faststart",
-                "-pix_fmt",
-                "yuv420p",
                 str(output_video),
             ],
             timeout=600,

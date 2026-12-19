@@ -27,6 +27,7 @@ DEFAULT_SETTINGS = {
     "video_height": None,
     "video_fps": None,
     "video_bitrate": None,
+    "video_frame_stride": None,
     "default_duration_seconds": None,
     "subtitles_enabled": True,
     "animation_template": "educational_cards",
@@ -132,6 +133,7 @@ async def seed_defaults() -> None:
         "video_height": runtime.video_height,
         "video_fps": runtime.video_fps,
         "video_bitrate": runtime.video_bitrate,
+        "video_frame_stride": runtime.video_frame_stride,
         "default_duration_seconds": runtime.default_duration_seconds,
         "scheduler_enabled": runtime.scheduler_enabled,
         "daily_video_count": runtime.daily_video_count,
@@ -143,6 +145,18 @@ async def seed_defaults() -> None:
     for key, value in defaults.items():
         if key not in current:
             await settings_repo.upsert(key, value)
+
+    # Force faster render defaults when an older slow profile is still stored.
+    try:
+        stored_fps = int(current.get("video_fps") or runtime.video_fps or 24)
+    except (TypeError, ValueError):
+        stored_fps = runtime.video_fps
+    if stored_fps > 24:
+        await settings_repo.upsert("video_fps", 24)
+    if str(current.get("video_bitrate") or "").upper() in {"8M", "6M", ""}:
+        await settings_repo.upsert("video_bitrate", runtime.video_bitrate or "5M")
+    if "video_frame_stride" not in current or int(current.get("video_frame_stride") or 0) < 1:
+        await settings_repo.upsert("video_frame_stride", runtime.video_frame_stride or 2)
 
     if await db.scheduler_state.count_documents({}) == 0:
         await db.scheduler_state.insert_one(

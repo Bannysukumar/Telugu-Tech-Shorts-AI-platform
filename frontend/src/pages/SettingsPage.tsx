@@ -37,6 +37,7 @@ export function SettingsPage() {
     ["video_height", "Height"],
     ["video_fps", "FPS"],
     ["video_bitrate", "Bitrate"],
+    ["video_frame_stride", "Frame stride (2=faster)"],
     ["default_duration_seconds", "Default duration"],
     ["animation_template", "Animation template"],
     ["daily_video_count", "Daily video count"],
@@ -60,7 +61,7 @@ export function SettingsPage() {
             try {
               const values: Record<string, unknown> = { ...form };
               if (typeof values.publish_times === "string") values.publish_times = String(values.publish_times).split(",");
-              ["retention_days", "ollama_timeout_seconds", "video_width", "video_height", "video_fps", "default_duration_seconds", "daily_video_count", "retry_limit", "worker_concurrency"].forEach((key) => {
+              ["retention_days", "ollama_timeout_seconds", "video_width", "video_height", "video_fps", "video_frame_stride", "default_duration_seconds", "daily_video_count", "retry_limit", "worker_concurrency"].forEach((key) => {
                 if (values[key] !== undefined) values[key] = Number(values[key]);
               });
               if (values.ollama_temperature !== undefined) values.ollama_temperature = Number(values.ollama_temperature);

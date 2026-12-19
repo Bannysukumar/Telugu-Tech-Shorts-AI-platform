@@ -169,10 +169,17 @@ class GenerationPipeline:
 
         width = int(await self.settings.get_value("video_width", 1080) or 1080)
         height = int(await self.settings.get_value("video_height", 1920) or 1920)
-        fps = int(await self.settings.get_value("video_fps", 30) or 30)
-        bitrate = str(await self.settings.get_value("video_bitrate", "6M") or "6M")
+        fps = int(await self.settings.get_value("video_fps", 24) or 24)
+        bitrate = str(await self.settings.get_value("video_bitrate", "5M") or "5M")
+        frame_stride = int(await self.settings.get_value("video_frame_stride", 2) or 2)
         burn_subtitles = bool(video.get("enable_subtitles", await self.settings.get_value("subtitles_enabled", True)))
-        engine = VideoEngine(width=width, height=height, fps=fps, bitrate=bitrate)
+        engine = VideoEngine(
+            width=width,
+            height=height,
+            fps=fps,
+            bitrate=bitrate,
+            frame_stride=frame_stride,
+        )
         video_path = asset_path("videos", asset_id, "mp4")
         subtitle_path = asset_path("subtitles", asset_id, "srt")
         thumbnail_path = asset_path("thumbnails", asset_id, "jpg")

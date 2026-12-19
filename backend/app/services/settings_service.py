@@ -30,6 +30,7 @@ PUBLIC_KEYS = {
     "video_height",
     "video_fps",
     "video_bitrate",
+    "video_frame_stride",
     "default_duration_seconds",
     "subtitles_enabled",
     "animation_template",

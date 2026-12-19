@@ -53,8 +53,9 @@ class Settings(BaseSettings):
 
     video_width: int = 1080
     video_height: int = 1920
-    video_fps: int = 30
-    video_bitrate: str = "8M"
+    video_fps: int = 24
+    video_bitrate: str = "5M"
+    video_frame_stride: int = 2
     default_duration_seconds: int = 45
 
     scheduler_enabled: bool = True

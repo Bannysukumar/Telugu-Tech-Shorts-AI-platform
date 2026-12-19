@@ -183,4 +183,68 @@ class ScriptGenerator:
                 return script
             except Exception as exc:
                 last_error = exc
-        raise AppError(f"Script generation failed after retries: {last_error}", status_code=502, code="script_generation_failed")
+        # Never stall the autonomous pipeline forever on bad LLM JSON —
+        # fall back to a structured Telugu teaching script for this topic.
+        try:
+            script = validate_script(_fallback_script(topic, category, duration_seconds, include_code), duration_seconds, include_code)
+            script = enhance_script_metadata(script, topic)
+            script["quality"] = script_quality_score(script, duration_seconds)
+            script["research"] = research
+            script["topic"] = topic
+            script["category"] = category
+            script["difficulty"] = difficulty
+            script["duration_seconds"] = duration_seconds
+            script["fallback_script"] = True
+            script["fallback_reason"] = str(last_error) if last_error else "ai_json_failed"
+            return script
+        except Exception as exc:
+            raise AppError(
+                f"Script generation failed after retries: {last_error or exc}",
+                status_code=502,
+                code="script_generation_failed",
+            ) from exc
+
+
+def _fallback_script(topic: str, category: str, duration_seconds: int, include_code: bool) -> dict[str, Any]:
+    clean = " ".join(str(topic or "Tech concept").split())
+    title = clean if len(clean) <= 80 else clean[:77] + "..."
+    hook = f"{clean} గురించి తెలుసుకోవాల్సిన ముఖ్య విషయం ఇది."
+    introduction = f"చాలా మంది {clean} విన్నా, అసలు ఎలా పని చేస్తుందో క్లియర్‌గా అర్థం కాదు."
+    definition = f"{clean} అనేది {category} లో ఉపయోగపడే ఒక ప్రాథమిక కాన్సెప్ట్. సింపుల్‌గా చెప్పాలంటే, ఇది సమస్యను సులభంగా పరిష్కరించడానికి సహాయపడుతుంది."
+    analogy = "ఇది ఒక రోడ్‌మ్యాప్ లాంటిది — దారి తెలిస్తే సమయం ఆదా అవుతుంది, తెలియకపోతే చాలా దూరం తిరగాల్సి వస్తుంది."
+    explanation = (
+        f"{clean} ని స్టెప్ బై స్టెప్‌గా అర్థం చేసుకుంటే, మీరు ప్రాజెక్టుల్లో తప్పులు తగ్గించుకోవచ్చు. "
+        "ముందు ప్రాథమిక ఐడియా, తర్వాత ఒక చిన్న ఉదాహరణ, చివరగా ప్రాక్టికల్ యూస్ — ఈ మూడు ఉంటే చాలు."
+    )
+    example = f"ఉదాహరణకు, మీరు ఒక చిన్న యాప్ లేదా వెబ్‌సైట్ చేసేటప్పుడు {clean} ఉపయోగిస్తే పని క్లియర్‌గా, స్పీడ్‌గా అవుతుంది."
+    summary = f"గుర్తుంచుకోండి: {clean} అనేది కాంప్లికేటెడ్ కాదు. కాన్సెప్ట్ క్లియర్ అయితే ప్రాక్టీస్ సులభం."
+    cta = "ఇలాంటి టెక్ టాపిక్స్ కావాలంటే సబ్‌స్క్రైబ్ చేయండి."
+    code = "print('learn by doing')" if include_code else ""
+    pad = " ".join([hook, introduction, definition, analogy, explanation, example, summary, cta])
+    # Stretch narration slightly for longer targets without inventing facts.
+    while len(pad.split()) < max(50, int(duration_seconds * 1.7)):
+        pad += " " + explanation
+        if len(pad.split()) >= max(50, int(duration_seconds * 1.7)):
+            break
+    return {
+        "title": title,
+        "telugu_title": title,
+        "hook": hook,
+        "hook_alternatives": [hook, f"{clean} ఎందుకు ముఖ్యం?", f"{clean} సింపుల్‌గా నేర్చుకుందాం"],
+        "selected_hook": hook,
+        "title_candidates": [title, f"{clean} explained", f"Learn {clean}"],
+        "selected_title": title,
+        "introduction": introduction,
+        "definition": definition,
+        "analogy": analogy,
+        "explanation": explanation if len(pad.split()) < 120 else pad,
+        "example": example,
+        "code_example": code,
+        "summary": summary,
+        "cta": cta,
+        "description": f"{clean} — Telugu Tech Shorts. Learn {category} fundamentals fast.",
+        "hashtags": ["#TeluguTech", "#Shorts", f"#{category.replace(' ', '')}"],
+        "keywords": [clean, category, "Telugu Tech"],
+        "thumbnail_headline": clean[:28],
+        "thumbnail_instructions": "Bold topic text, dark tech background",
+    }

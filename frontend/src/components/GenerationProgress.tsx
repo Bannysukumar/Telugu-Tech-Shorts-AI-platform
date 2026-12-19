@@ -50,11 +50,15 @@ export function GenerationProgress({
   const info = stageInfo(stage || (generationStatus === "pending" ? "PENDING" : "ANIMATION_RENDERING"));
   const pct = Math.max(0, Math.min(100, Math.round(Number(progress) || inferProgress(stage, renderProgress))));
   const remaining = Math.max(0, 100 - pct);
-  const remainingSeconds = estimateRemainingSeconds(pct, startedAt, renderProgress);
-  const eta = formatEta(remainingSeconds);
-  const finishAt = formatFinishClock(remainingSeconds, nowMs || Date.now());
   const failed = generationStatus === "failed" || stage === "FAILED" || stage === "QUALITY_GATE_FAILED";
   const retrying = Boolean(autoRetry?.status === "retrying" || (autoRetry?.attempt && generationStatus === "processing"));
+  const remainingSeconds = estimateRemainingSeconds(pct, startedAt, renderProgress, {
+    stage: info.key,
+    activityAt: startedAt,
+    retrying,
+  });
+  const eta = formatEta(remainingSeconds);
+  const finishAt = formatFinishClock(remainingSeconds, nowMs || Date.now());
   const error = failed || retrying ? friendlyError(errorMessage || autoRetry?.reason) : null;
   const done = !failed && pct >= 100;
 

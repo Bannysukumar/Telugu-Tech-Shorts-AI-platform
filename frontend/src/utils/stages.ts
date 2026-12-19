@@ -108,32 +108,76 @@ export function friendlyError(message?: string | null): { title: string; hint: s
   };
 }
 
+/** Stage baselines after speed fixes (script+voice+render ~4–8 min typical). */
+const STAGE_ETA_SECONDS: Record<string, number> = {
+  PENDING: 420,
+  TOPIC_SELECTED: 360,
+  SCRIPT_GENERATED: 300,
+  VOICE_GENERATED: 240,
+  SCENE_PLANNING: 200,
+  ANIMATION_RENDERING: 180,
+  AUDIO_SYNC: 60,
+  THUMBNAIL: 45,
+  THUMBNAIL_GENERATED: 40,
+  VIDEO_RENDERED: 30,
+  QUALITY_VALIDATION: 25,
+  VIDEO_VALIDATED: 20,
+  UPLOADING: 45,
+  SCHEDULED: 0,
+  PUBLISHED: 0,
+};
+
+const MAX_ETA_SECONDS = 20 * 60;
+
 export function estimateRemainingSeconds(
   progress?: number | null,
   startedAt?: string | null,
-  render?: { rendered_frames?: number; total_frames?: number } | null
+  render?: { rendered_frames?: number; total_frames?: number } | null,
+  options?: { stage?: string | null; activityAt?: string | null; retrying?: boolean }
 ) {
   const pct = Math.max(1, Math.min(99, Number(progress) || 0));
-  const elapsed = startedAt ? (Date.now() - new Date(startedAt).getTime()) / 1000 : 0;
+  const stageKey = String(options?.stage || "").toUpperCase();
+  const stageBaseline = STAGE_ETA_SECONDS[stageKey] ?? Math.round(((100 - pct) / 100) * 8 * 60);
+
+  if (options?.retrying) {
+    return Math.min(MAX_ETA_SECONDS, Math.max(90, stageBaseline));
+  }
 
   // Frame-based estimate during animation is usually the most accurate.
-  if (render?.total_frames && render.rendered_frames != null && render.rendered_frames > 5 && elapsed > 8) {
+  if (render?.total_frames && render.rendered_frames != null && render.rendered_frames > 5) {
     const framePct = render.rendered_frames / Math.max(1, render.total_frames);
     if (framePct > 0.02 && framePct < 0.99) {
-      const total = elapsed / framePct;
-      // Animation is ~half the wall-clock after voice; keep a small post-render buffer.
-      const remainingRender = Math.max(5, total - elapsed);
-      const postBuffer = Math.round((1 - framePct) * 45);
-      return Math.max(10, remainingRender + postBuffer);
+      const renderStarted = options?.activityAt || startedAt;
+      const renderElapsed = renderStarted ? (Date.now() - new Date(renderStarted).getTime()) / 1000 : 0;
+      if (renderElapsed > 8) {
+        const total = renderElapsed / framePct;
+        const remainingRender = Math.max(5, total - renderElapsed);
+        const postBuffer = Math.round((1 - framePct) * 40);
+        return Math.min(MAX_ETA_SECONDS, Math.max(10, Math.round(remainingRender + postBuffer)));
+      }
     }
   }
 
-  if (!startedAt || elapsed < 8 || pct < 5) {
-    // Rough default: full pipeline ~8–12 minutes
-    return Math.round(((100 - pct) / 100) * 10 * 60);
+  // Early stages: do NOT extrapolate from wall-clock (stuck 8% for hours → fake 6h ETA).
+  if (pct < 45 || !startedAt) {
+    return Math.min(MAX_ETA_SECONDS, Math.max(30, stageBaseline));
   }
+
+  const activityAt = options?.activityAt || startedAt;
+  const elapsed = activityAt ? (Date.now() - new Date(activityAt).getTime()) / 1000 : 0;
+  // Stall: progress frozen while job claims to be running — show stage baseline, not hours.
+  const sinceCreate = startedAt ? (Date.now() - new Date(startedAt).getTime()) / 1000 : 0;
+  if (sinceCreate > 15 * 60 && pct < 50) {
+    return Math.min(MAX_ETA_SECONDS, Math.max(60, stageBaseline));
+  }
+
+  if (elapsed < 8) {
+    return Math.min(MAX_ETA_SECONDS, Math.max(30, stageBaseline));
+  }
+
   const total = elapsed / (pct / 100);
-  return Math.max(5, Math.round(total - elapsed));
+  const extrapolated = Math.max(5, Math.round(total - elapsed));
+  return Math.min(MAX_ETA_SECONDS, Math.max(30, Math.min(extrapolated, stageBaseline * 2)));
 }
 
 export function formatEta(seconds: number) {
