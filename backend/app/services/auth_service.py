@@ -48,10 +48,13 @@ class AuthService:
         if not record:
             return
         locked_until = self._as_aware(record.get("locked_until"))
-        if locked_until and locked_until > utcnow():
+        now = utcnow()
+        if locked_until and locked_until > now:
             raise RateLimitError("Account temporarily locked due to failed login attempts")
-        if record.get("count", 0) >= self.settings.login_rate_limit and not locked_until:
-            raise RateLimitError("Too many login attempts. Try again later.")
+        # Expired or incomplete lock records should not keep blocking forever.
+        if record.get("count", 0) >= self.settings.login_rate_limit:
+            await self.db.login_attempts.delete_one({"key": key})
+            return
 
     async def _record_failure(self, email: str, ip: str) -> None:
         key = await self._attempt_key(email, ip)
