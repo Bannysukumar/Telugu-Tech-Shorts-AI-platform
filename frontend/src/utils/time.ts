@@ -44,16 +44,61 @@ export function slotPartOfDay(hhmm?: string | null): string {
   return partOfDay(h);
 }
 
+/** Always 12-hour clock, e.g. 8:00 am / 2:30 pm */
+export function formatClock12(hour24: number, minute = 0): string {
+  const h = ((Math.floor(hour24) % 24) + 24) % 24;
+  const m = Math.max(0, Math.min(59, Math.floor(minute)));
+  const ampm = h >= 12 ? "pm" : "am";
+  const hour12 = ((h + 11) % 12) + 1;
+  return `${hour12}:${String(m).padStart(2, "0")} ${ampm}`;
+}
+
+export function formatDateClock12(value?: string | Date | null): string {
+  if (!value) return "—";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  const p = istParts(date);
+  return `${dayRelativeLabel(date)} · ${formatClock12(p.hour, p.minute)}`;
+}
+
 export function formatSlotFriendly(hhmm?: string | null): string {
   if (!hhmm) return "—";
   const [h, m] = String(hhmm).split(":").map(Number);
   if (!Number.isFinite(h)) return String(hhmm);
-  const period = partOfDay(h);
   const mins = Number.isFinite(m) ? m : 0;
-  const ampm = h >= 12 ? "pm" : "am";
-  const hour12 = ((h + 11) % 12) + 1;
-  const clock = mins ? `${hour12}:${String(mins).padStart(2, "0")}${ampm}` : `${hour12}${ampm}`;
-  return `${period} (~${clock})`;
+  return `${partOfDay(h)} · ${formatClock12(h, mins)}`;
+}
+
+export type Schedule12Parts = {
+  date: string; // YYYY-MM-DD in local/browser for the picker
+  hour12: number; // 1-12
+  minute: number; // 0-59
+  ampm: "am" | "pm";
+};
+
+export function toSchedule12Parts(value?: string | Date | null): Schedule12Parts {
+  const date = value ? (value instanceof Date ? value : new Date(value)) : new Date(Date.now() + 60 * 60 * 1000);
+  const safe = Number.isNaN(date.getTime()) ? new Date(Date.now() + 60 * 60 * 1000) : date;
+  const p = istParts(safe);
+  const hour12 = ((p.hour + 11) % 12) + 1;
+  const ampm: "am" | "pm" = p.hour >= 12 ? "pm" : "am";
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(safe);
+  return { date: ymd, hour12, minute: p.minute, ampm };
+}
+
+/** Interpret picker values as Asia/Kolkata wall time → Date (UTC instant). */
+export function fromSchedule12Parts(parts: Schedule12Parts): Date {
+  let hour24 = parts.hour12 % 12;
+  if (parts.ampm === "pm") hour24 += 12;
+  const iso = `${parts.date}T${String(hour24).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}:00+05:30`;
+  const parsed = new Date(iso);
+  if (!Number.isNaN(parsed.getTime())) return parsed;
+  return new Date(Date.now() + 60 * 60 * 1000);
 }
 
 export function dayRelativeLabel(value: Date, now = new Date()): "Today" | "Tomorrow" | "Yesterday" | string {
@@ -83,7 +128,7 @@ export function formatRelativeDuration(ms: number, { future = true }: { future?:
 
 /**
  * Human publish/start time for the whole studio:
- * "Tomorrow · Afternoon · 12 hrs left"
+ * "Tomorrow · Morning · 8:00 am · 15 hrs left"
  */
 export function formatFriendlyIst(value?: string | Date | null, now = new Date()) {
   if (!value) return "—";
@@ -92,9 +137,10 @@ export function formatFriendlyIst(value?: string | Date | null, now = new Date()
   const parts = istParts(date);
   const day = dayRelativeLabel(date, now);
   const period = partOfDay(parts.hour);
+  const clock = formatClock12(parts.hour, parts.minute);
   const diff = date.getTime() - now.getTime();
   const relative = formatRelativeDuration(diff);
-  return `${day} · ${period} · ${relative}`;
+  return `${day} · ${period} · ${clock} · ${relative}`;
 }
 
 /** Default display used across the website. */
