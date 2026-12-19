@@ -47,7 +47,7 @@ export function SettingsPage() {
 
   return (
     <div>
-      <PageHeader title="Settings" subtitle="Secrets never leave the server. Edge TTS requires internet access and availability is not guaranteed." />
+      <PageHeader title="Settings" subtitle="Advanced knobs. For daily auto mode, prefer Auto settings under Growth. Secrets stay on the server." />
       <div className="grid gap-4 xl:grid-cols-2">
         <Card className="space-y-3">
           {fields.map(([key, label]) => (

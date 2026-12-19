@@ -244,6 +244,50 @@ class GenerationPipeline:
         from app.growth.service import GrowthService
 
         quality = await GrowthService().evaluate_video_quality(video or {})
+        payload = job.get("payload") or {}
+        if not quality.get("passed") and not payload.get("quality_rerender_done"):
+            await self.jobs.append_log(
+                job["_id"],
+                f"Quality gate soft-fail (score {quality.get('score')}) — auto re-rendering once",
+            )
+            await self._set_stage(job, video_id, "ANIMATION_RENDERING", 55, {"error_message": None})
+            if video_path.exists():
+                video_path.unlink(missing_ok=True)
+            if thumbnail_path.exists():
+                thumbnail_path.unlink(missing_ok=True)
+            validation = await asyncio.to_thread(
+                engine.render,
+                script=script,
+                audio_path=resolve_stored_path(relative_storage_path(audio_path)),
+                output_video=video_path,
+                subtitle_path=subtitle_path,
+                thumbnail_path=thumbnail_path,
+                category=video["category"],
+                template=video.get("animation_template") or "educational_cards",
+                word_timings=word_timings,
+                burn_subtitles=burn_subtitles,
+                min_duration=8,
+                max_duration=75,
+                progress_callback=on_progress,
+            )
+            await self.db.videos.update_one(
+                {"_id": video_id},
+                {
+                    "$set": {
+                        "video_path": relative_storage_path(video_path),
+                        "subtitle_path": relative_storage_path(subtitle_path),
+                        "thumbnail_path": relative_storage_path(thumbnail_path),
+                        "duration": validation.get("duration"),
+                        "validation": validation,
+                        "updated_at": utcnow(),
+                    }
+                },
+            )
+            job.setdefault("payload", {})["quality_rerender_done"] = True
+            await self.jobs.jobs.update_by_id(job["_id"], {"payload": job["payload"]})
+            video = await self.db.videos.find_one({"_id": video_id})
+            quality = await GrowthService().evaluate_video_quality(video or {})
+
         if not quality.get("passed"):
             await self._set_stage(
                 job,

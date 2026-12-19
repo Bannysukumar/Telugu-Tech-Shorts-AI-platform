@@ -29,11 +29,11 @@ export function LoginPage() {
   if (user) return <Navigate to="/" replace />;
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(124,92,255,0.25),_transparent_40%),_#070b18] px-4">
-      <Card className="w-full max-w-md">
-        <p className="text-xs uppercase tracking-[0.25em] text-accent-blue">Admin access</p>
-        <h1 className="mt-2 text-3xl font-semibold">Telugu Tech Shorts AI</h1>
-        <p className="mt-2 text-sm text-slate-400">Sign in to manage generation, scheduling, and publishing.</p>
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <Card className="w-full max-w-md border-accent-blue/20">
+        <p className="text-sm text-accent-blue">ChillByte Telugu</p>
+        <h1 className="font-display mt-2 text-3xl font-semibold">Studio login</h1>
+        <p className="mt-2 text-sm text-ink-400">Manage auto Shorts — generation, schedule, and YouTube publish.</p>
         <form
           className="mt-6 space-y-4"
           onSubmit={form.handleSubmit(async (values) => {
@@ -46,25 +46,25 @@ export function LoginPage() {
             }
           })}
         >
-          <label className="block text-sm">
+          <label className="block text-sm text-ink-300">
             Email
-            <Input className="mt-1" type="email" autoComplete="username" {...form.register("email")} />
+            <Input className="mt-1.5" type="email" autoComplete="username" {...form.register("email")} />
           </label>
-          <label className="block text-sm">
+          <label className="block text-sm text-ink-300">
             Password
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <Input type={show ? "text" : "password"} autoComplete="current-password" {...form.register("password")} />
-              <button type="button" className="absolute right-3 top-2.5 text-slate-400" onClick={() => setShow((v) => !v)} aria-label="Toggle password visibility">
+              <button type="button" className="absolute right-3 top-2.5 text-ink-400" onClick={() => setShow((v) => !v)} aria-label="Toggle password visibility">
                 {show ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
           </label>
-          <label className="flex items-center gap-2 text-sm text-slate-300">
-            <input type="checkbox" {...form.register("remember")} />
-            Remember me
+          <label className="flex items-center gap-2 text-sm text-ink-300">
+            <input type="checkbox" className="accent-accent-blue" {...form.register("remember")} />
+            Keep me signed in
           </label>
           <Button className="w-full" type="submit" disabled={form.formState.isSubmitting}>
-            {form.formState.isSubmitting ? "Signing in..." : "Login"}
+            {form.formState.isSubmitting ? "Signing in…" : "Sign in"}
           </Button>
         </form>
       </Card>

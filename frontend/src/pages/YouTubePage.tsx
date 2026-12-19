@@ -9,19 +9,28 @@ export function YouTubePage() {
 
   return (
     <div>
-      <PageHeader title="YouTube Channel" subtitle="Connect OAuth 2.0, inspect channel identity, and disconnect when needed." />
-      <Card>
-        <p className="text-sm text-slate-400">OAuth client configured: {status.data?.configured ? "Yes" : "No"}</p>
-        <p className="mt-2 text-sm text-slate-400">Connected: {status.data?.connected ? "Yes" : "No"}</p>
+      <PageHeader
+        title="YouTube channel"
+        subtitle="Connect once. After that, auto publish uses this channel. Reconnect only if login expires."
+      />
+      <Card className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <span className={`rounded-lg px-2.5 py-1 text-xs ${status.data?.configured ? "bg-accent-mint/15 text-accent-mint" : "bg-white/10 text-ink-300"}`}>
+            App keys {status.data?.configured ? "ready" : "missing"}
+          </span>
+          <span className={`rounded-lg px-2.5 py-1 text-xs ${status.data?.connected ? "bg-accent-mint/15 text-accent-mint" : "bg-amber-500/15 text-amber-200"}`}>
+            Channel {status.data?.connected ? "connected" : "not connected"}
+          </span>
+        </div>
         {status.data?.channel ? (
-          <div className="mt-4">
-            <p className="text-lg font-medium">{status.data.channel.channel_name}</p>
-            <p className="text-sm text-slate-400">{status.data.channel.channel_id}</p>
+          <div>
+            <p className="font-display text-lg font-medium">{status.data.channel.channel_name}</p>
+            <p className="text-sm text-ink-400">{status.data.channel.channel_id}</p>
           </div>
         ) : (
-          <p className="mt-4 text-sm text-slate-400">No channel is connected.</p>
+          <p className="text-sm text-ink-400">No channel connected yet — publishing cannot finish until you connect.</p>
         )}
-        <div className="mt-6 flex gap-2">
+        <div className="flex flex-wrap gap-2 pt-2">
           <Button onClick={async () => {
             try {
               const res = await api.post("/youtube/connect");

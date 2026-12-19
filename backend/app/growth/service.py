@@ -189,7 +189,7 @@ class GrowthService:
             "research_frequency_minutes": int(await val("growth_research_frequency_minutes", 360) or 360),
             "publish_safety_buffer_minutes": int(await val("publish_safety_buffer_minutes", 30) or 30),
             "generate_lead_minutes": int(await val("generate_lead_minutes", 90) or 90),
-            "quality_threshold": int(await val("growth_quality_threshold", 70) or 70),
+            "quality_threshold": int(await val("growth_quality_threshold", 65) or 65),
             "backup_ready_target": int(await val("growth_backup_ready_target", 1) or 1),
             "manual_approval_mode": bool(await val("growth_manual_approval_mode", False)),
             "auto_approve_topics": bool(await val("growth_auto_approve_topics", True)),

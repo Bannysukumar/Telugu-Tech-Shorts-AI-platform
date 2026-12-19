@@ -26,7 +26,7 @@ const DEFAULTS: FormState = {
   research_frequency_minutes: 360,
   publish_safety_buffer_minutes: 30,
   generate_lead_minutes: 90,
-  quality_threshold: 70,
+  quality_threshold: 65,
   backup_ready_target: 1,
   manual_approval_mode: false,
   auto_approve_topics: true,

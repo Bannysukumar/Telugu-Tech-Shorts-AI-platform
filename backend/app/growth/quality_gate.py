@@ -47,7 +47,8 @@ def evaluate_quality(
         fail("topic_present", 20, "missing topic")
 
     script_score = script_quality_score(script, int(video.get("duration") or 45))
-    score = min(score, script_score["score"] + 10)  # blend
+    # Weighted blend — do not let a soft script heuristic alone tank an otherwise good Short.
+    score = int(round(score * 0.55 + (script_score["score"] + 10) * 0.45))
     checks.extend(script_score["checks"])
 
     narration = str(script.get("narration") or "")
@@ -80,14 +81,15 @@ def evaluate_quality(
     elif video.get("subtitle_path"):
         ok("subtitles_path_recorded")
     else:
-        fail("subtitles_present", 10, "subtitle file missing")
+        # Soft penalty — missing burn-in should not block publish when file is optional.
+        fail("subtitles_present", 4, "subtitle file missing")
 
     if thumbnail_path and thumbnail_path.exists():
         ok("thumbnail_present")
     elif video.get("thumbnail_path"):
         ok("thumbnail_path_recorded")
     else:
-        fail("thumbnail_present", 8, "thumbnail missing")
+        fail("thumbnail_present", 4, "thumbnail missing")
 
     title = str(video.get("title") or script.get("title") or "")
     if 8 <= len(title) <= 100:

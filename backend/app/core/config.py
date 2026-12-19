@@ -54,15 +54,15 @@ class Settings(BaseSettings):
     video_width: int = 1080
     video_height: int = 1920
     video_fps: int = 30
-    video_bitrate: str = "6M"
+    video_bitrate: str = "8M"
     default_duration_seconds: int = 45
 
     scheduler_enabled: bool = True
     daily_video_count: int = 3
     publish_times: str = "09:00,14:00,20:00"
     worker_concurrency: int = 1
-    job_max_attempts: int = 3
-    job_timeout_seconds: int = 1800
+    job_max_attempts: int = 5
+    job_timeout_seconds: int = 2400
 
     youtube_client_id: str = ""
     youtube_client_secret: str = ""

@@ -29,8 +29,8 @@ export function TopicsPage() {
   return (
     <div>
       <PageHeader
-        title="Topic Library"
-        subtitle="Prevent duplicates with normalized topic hashes and rotate unused topics."
+        title="Topics"
+        subtitle="Ideas waiting to become Shorts. Auto mode picks unused ones so you do not repeat."
         actions={
           <div className="flex gap-2">
             <Button variant="secondary" onClick={async () => {

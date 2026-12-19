@@ -37,7 +37,7 @@ export function DashboardPage() {
 
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle="At-a-glance channel health. Click a card to dig in." />
+      <PageHeader title="Home" subtitle="Channel health at a glance. Click any card to open that area." />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {stats.isLoading
           ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)

@@ -4,6 +4,13 @@
 
 :root {
   color-scheme: dark;
+  --bg: #060910;
+  --panel: rgba(17, 24, 39, 0.82);
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #e8eefc;
+  --muted: #9aa8c7;
+  --accent: #3ec6ff;
+  --focus: #6d8cff;
 }
 
 html,
@@ -12,11 +19,28 @@ body,
   min-height: 100%;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   margin: 0;
-  background: #070b18;
-  color: #e8eefc;
-  font-family: Inter, "Noto Sans Telugu", "Segoe UI", sans-serif;
+  background: var(--bg);
+  background-image: radial-gradient(1200px 600px at 10% -10%, rgba(62, 198, 255, 0.12), transparent 55%),
+    radial-gradient(900px 500px at 90% 0%, rgba(109, 140, 255, 0.1), transparent 50%),
+    linear-gradient(180deg, #060910 0%, #0a1020 40%, #060910 100%);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: "IBM Plex Sans", "Noto Sans Telugu", "Segoe UI", sans-serif;
+  letter-spacing: 0.01em;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: Sora, "Noto Sans Telugu", sans-serif;
 }
 
 * {
@@ -29,11 +53,21 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #243056;
+  background: #243049;
   border-radius: 999px;
 }
 
 .focus-ring:focus-visible {
-  outline: 2px solid #7c5cff;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
