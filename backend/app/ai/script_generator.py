@@ -184,9 +184,15 @@ class ScriptGenerator:
             except Exception as exc:
                 last_error = exc
         # Never stall — guaranteed Telugu script even when Ollama fails hard.
+        from app.growth.content_optimizer import optimize_viral_metadata
+
         script = _guaranteed_fallback_script(topic, category, duration_seconds, include_code)
         try:
             script = enhance_script_metadata(script, topic)
+        except Exception:
+            pass
+        try:
+            script = optimize_viral_metadata(script, topic, category)
         except Exception:
             pass
         try:

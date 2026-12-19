@@ -63,7 +63,7 @@ export function GenerationProgress({
   const done = !failed && pct >= 100;
 
   const pipeline = GENERATION_STAGES.filter((s) =>
-    ["TOPIC_SELECTED", "SCRIPT_GENERATED", "VOICE_GENERATED", "ANIMATION_RENDERING", "QUALITY_VALIDATION", "VIDEO_VALIDATED", "UPLOADING", "PUBLISHED"].includes(s.key)
+    ["TOPIC_SELECTED", "SCRIPT_GENERATED", "METADATA_OPTIMIZED", "VOICE_GENERATED", "ANIMATION_RENDERING", "QUALITY_VALIDATION", "VIDEO_VALIDATED", "UPLOADING", "PUBLISHED"].includes(s.key)
   );
 
   return (
@@ -157,7 +157,8 @@ function inferProgress(stage?: string | null, render?: RenderProgress | null) {
   const map: Record<string, number> = {
     PENDING: 2,
     TOPIC_SELECTED: 8,
-    SCRIPT_GENERATED: 25,
+    SCRIPT_GENERATED: 22,
+    METADATA_OPTIMIZED: 28,
     VOICE_GENERATED: 45,
     SCENE_PLANNING: 50,
     ANIMATION_RENDERING: 60,

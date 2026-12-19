@@ -130,17 +130,61 @@ class GenerationPipeline:
                 job,
                 video_id,
                 "SCRIPT_GENERATED",
-                25,
+                22,
                 {
                     "script": script,
-                    "title": script.get("selected_title") or script.get("title") or video["title"],
-                    "description": script.get("description") or "",
-                    "hashtags": script.get("hashtags") or [],
                     "script_path": relative_storage_path(script_path),
                 },
             )
+            # Dedicated viral packaging stage — title, description, hashtags, thumbnail copy.
+            from app.growth.content_optimizer import optimize_viral_metadata
+
+            script = optimize_viral_metadata(script, video.get("topic") or "", video.get("category") or "")
+            script_path.write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
+            await self._set_stage(
+                job,
+                video_id,
+                "METADATA_OPTIMIZED",
+                28,
+                {
+                    "script": script,
+                    "title": script.get("selected_title") or script.get("title") or video["title"],
+                    "telugu_title": script.get("telugu_title"),
+                    "description": script.get("description") or "",
+                    "hashtags": script.get("hashtags") or [],
+                    "keywords": script.get("keywords") or [],
+                    "thumbnail_headline": script.get("thumbnail_headline"),
+                    "concept_label": script.get("concept_label"),
+                    "title_candidates": script.get("title_candidates") or [],
+                    "script_path": relative_storage_path(script_path),
+                },
+            )
+            await self.jobs.append_log(
+                job["_id"],
+                f"Viral metadata ready: {script.get('selected_title')}",
+            )
         else:
-            await self._set_stage(job, video_id, "SCRIPT_GENERATED", 25)
+            await self._set_stage(job, video_id, "SCRIPT_GENERATED", 22)
+            video = await self.db.videos.find_one({"_id": video_id})
+            script = (video or {}).get("script") or {}
+            if script and not script.get("metadata_optimized"):
+                from app.growth.content_optimizer import optimize_viral_metadata
+
+                script = optimize_viral_metadata(script, (video or {}).get("topic") or "", (video or {}).get("category") or "")
+                await self._set_stage(
+                    job,
+                    video_id,
+                    "METADATA_OPTIMIZED",
+                    28,
+                    {
+                        "script": script,
+                        "title": script.get("selected_title") or script.get("title") or (video or {}).get("title"),
+                        "description": script.get("description") or "",
+                        "hashtags": script.get("hashtags") or [],
+                        "keywords": script.get("keywords") or [],
+                        "thumbnail_headline": script.get("thumbnail_headline"),
+                    },
+                )
 
         video = await self.db.videos.find_one({"_id": video_id})
         script = video["script"]
