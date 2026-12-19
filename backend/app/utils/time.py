@@ -8,20 +8,29 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def ensure_utc(value: datetime | None) -> datetime | None:
+    """Normalize Mongo/naive datetimes so comparisons never raise TypeError."""
+    if value is None:
+        return None
+    if getattr(value, "tzinfo", None) is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def to_app_tz(value: datetime | None) -> datetime | None:
     if value is None:
         return None
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
+    value = ensure_utc(value)
+    assert value is not None
     return value.astimezone(ZoneInfo(get_settings().app_timezone))
 
 
 def isoformat_utc(value: datetime | None) -> str | None:
     if value is None:
         return None
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc).isoformat()
+    value = ensure_utc(value)
+    assert value is not None
+    return value.isoformat()
 
 
 def parse_hhmm(value: str) -> tuple[int, int]:

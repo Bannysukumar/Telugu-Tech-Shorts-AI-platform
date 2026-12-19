@@ -10,7 +10,7 @@ from app.database.mongo import get_database
 from app.services.activity import log_activity
 from app.services.settings_service import SettingsService
 from app.utils.files import asset_path, new_asset_id, relative_storage_path, resolve_stored_path
-from app.utils.time import utcnow
+from app.utils.time import ensure_utc, utcnow
 from app.video.engine import VideoEngine
 from app.voice.factory import get_voice_provider
 from app.youtube.client import YouTubeServiceClient
@@ -56,7 +56,17 @@ class GenerationPipeline:
             # unless this job was explicitly "publish now".
             video = await self.db.videos.find_one({"_id": video_id})
             if video and video.get("generation_status") == "completed":
-                await self._assign_next_publish_slot(job, video)
+                try:
+                    await self._assign_next_publish_slot(job, video)
+                except Exception as exc:  # noqa: BLE001
+                    # Generation already succeeded — never restart the whole Short for schedule bugs.
+                    await self.jobs.append_log(job["_id"], f"Auto-schedule warning: {exc}")
+                    await log_activity(
+                        "schedule_warning",
+                        f"Auto-schedule deferred: {exc}",
+                        entity_type="video",
+                        entity_id=str(video_id),
+                    )
 
         video = await self.db.videos.find_one({"_id": video_id})
         action = (job.get("payload") or {}).get("action") or (video or {}).get("requested_action")
@@ -395,13 +405,14 @@ class GenerationPipeline:
         if action == "publish":
             return
 
-        existing = video.get("scheduled_publish_at")
-        if existing and existing > utcnow() and action == "schedule":
+        existing = ensure_utc(video.get("scheduled_publish_at"))
+        now = utcnow()
+        if existing and existing > now and action == "schedule":
             job.setdefault("payload", {})["action"] = "schedule"
             await self.jobs.jobs.update_by_id(job["_id"], {"payload": job["payload"]})
             return
 
-        publish_times = await self.settings.get_value("publish_times", ["09:00", "14:00", "20:00"])
+        publish_times = await self.settings.get_value("publish_times", ["08:00", "14:00", "20:00"])
         if isinstance(publish_times, str):
             publish_times = [part.strip() for part in publish_times.split(",") if part.strip()]
         slot = await next_available_publish_slot(

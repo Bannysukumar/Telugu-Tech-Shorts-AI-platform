@@ -138,8 +138,10 @@ class VideoService:
         if payload.action == "schedule":
             if not scheduled:
                 raise AppError("scheduled_publish_at is required", status_code=422)
-            if scheduled.tzinfo is None:
-                scheduled = scheduled.replace(tzinfo=timezone.utc)
+            from app.utils.time import ensure_utc
+
+            scheduled = ensure_utc(scheduled)
+            assert scheduled is not None
             if scheduled <= now:
                 raise AppError("Scheduled time must be in the future", status_code=422)
 
@@ -242,8 +244,10 @@ class VideoService:
         return await self.jobs.enqueue(job_type=job_type, video_id=oid, dedupe_key=f"{job_type}:{oid}:{utcnow().timestamp()}")
 
     async def schedule(self, video_id: str, when: datetime) -> dict:
-        if when.tzinfo is None:
-            when = when.replace(tzinfo=timezone.utc)
+        from app.utils.time import ensure_utc
+
+        when = ensure_utc(when)
+        assert when is not None
         if when <= utcnow():
             raise AppError("Scheduled time must be in the future", status_code=422)
         oid = parse_object_id(video_id)
