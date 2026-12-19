@@ -5,6 +5,14 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from pathlib import Path
+
+# Allow `python /tmp/set_admin.py` inside the container.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path and (ROOT / "app").exists():
+    sys.path.insert(0, str(ROOT))
+elif "/app" not in sys.path and Path("/app/app").exists():
+    sys.path.insert(0, "/app")
 
 from app.core.security import hash_password
 from app.database.indexes import ensure_indexes
