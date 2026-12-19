@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { api, errorMessage, mediaUrl } from "../services/api";
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton, statusTone } from "../components/ui";
+import { VideoPlayer } from "../components/VideoPlayer";
 import { formatDuration, formatIst, toLocalInputValue } from "../utils/time";
 import type { Paginated, Video } from "../types";
 
@@ -73,7 +74,7 @@ export function VideosPage({
           {items.map((video) => (
             <Card key={video.id}>
               <div className="mb-3 aspect-[9/16] max-h-64 overflow-hidden rounded-xl bg-navy-900">
-                {video.thumbnail_url ? <img src={mediaUrl(video.thumbnail_url)} alt="" className="h-full w-full object-cover" /> : null}
+                {video.thumbnail_url ? <img src={mediaUrl(video.thumbnail_url)} alt="" className="h-full w-full object-contain" /> : null}
               </div>
               <h3 className="font-medium">{video.title}</h3>
               <p className="text-sm text-slate-400">{video.category} · {formatDuration(video.duration)}</p>
@@ -169,11 +170,13 @@ function VideoModal({
           <h2 className="text-xl font-semibold">{data.title}</h2>
           <Button variant="ghost" onClick={onClose}>Close</Button>
         </div>
-        {data.stream_url ? (
-          <video className="mx-auto max-h-[480px] rounded-xl bg-black" controls src={mediaUrl(data.stream_url)} />
-        ) : (
-          <p className="text-sm text-slate-400">Local video file is not available.</p>
-        )}
+        <VideoPlayer
+          streamUrl={data.stream_url}
+          posterUrl={data.thumbnail_url}
+          generationStatus={data.generation_status}
+          publishingStatus={data.publishing_status}
+          renderProgress={(data as Video & { render_progress?: Record<string, number | string> }).render_progress as never}
+        />
         <div className="mt-4 grid gap-3 md:grid-cols-2">
           <Input value={title} onChange={(e) => setTitle(e.target.value)} />
           <Input value={hashtags} onChange={(e) => setHashtags(e.target.value)} placeholder="#TeluguTech #Shorts" />

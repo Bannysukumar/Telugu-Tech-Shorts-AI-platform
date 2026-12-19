@@ -172,6 +172,68 @@ class TopicService:
             },
         )
 
+    async def ensure_topic_pool(self) -> None:
+        import json
+        from pathlib import Path
+
+        from app.core.config import get_settings
+
+        settings = get_settings()
+        candidates = [
+            Path(settings.config_dir) / "topics.json",
+            Path("/config/topics.json"),
+            Path(__file__).resolve().parents[3] / "config" / "topics.json",
+        ]
+        path = next((item for item in candidates if item.exists()), None)
+        if path:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            categories = {item["name"]: item for item in await self.categories.list_all()}
+            for item in payload:
+                category = categories.get(item["category"])
+                if not category:
+                    continue
+                hashed = topic_hash(item["title"])
+                if await self.topics.find_by_hash(hashed):
+                    continue
+                await self.topics.insert(
+                    {
+                        "title": item["title"],
+                        "category_id": category["_id"],
+                        "difficulty": item.get("difficulty", "beginner"),
+                        "language": "te",
+                        "topic_hash": hashed,
+                        "enabled": True,
+                        "is_used": False,
+                        "last_used_at": None,
+                        "usage_history": [],
+                        "created_at": utcnow(),
+                    }
+                )
+        unused = await self.topics.collection.count_documents({"enabled": {"$ne": False}, "is_used": False})
+        if unused == 0:
+            await self.topics.reset_usage()
+
+    async def select_best_topic(self) -> dict:
+        await self.ensure_topic_pool()
+        category = await self.select_fair_category()
+        unused = await self.topics.unused_topics({"category_id": category["_id"]})
+        if not unused:
+            unused = await self.topics.unused_topics({})
+        if not unused:
+            raise AppError("No topics available for selection", status_code=409, code="no_topics")
+
+        def score(item: dict) -> tuple:
+            title = str(item.get("title") or "")
+            beginner = 1 if item.get("difficulty") == "beginner" else 0
+            clear = 1 if title.lower().startswith("what is") or "explained" in title.lower() else 0
+            return (beginner, clear, -len(title))
+
+        unused.sort(key=score, reverse=True)
+        chosen = unused[0]
+        category_doc = await self.categories.find_by_id(chosen["category_id"])
+        chosen["category_name"] = category_doc["name"] if category_doc else category["name"]
+        return chosen
+
     async def select_fair_category(self) -> dict:
         categories = await self.categories.list_all(enabled_only=True)
         if not categories:

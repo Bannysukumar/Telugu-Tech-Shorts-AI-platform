@@ -4,7 +4,7 @@ from pathlib import Path
 
 from bson import ObjectId
 
-from app.ai.script_generator import ScriptGenerator, narration_from_script
+from app.ai.script_generator import ScriptGenerator, narration_from_script, telugu_ratio
 from app.core.exceptions import AppError
 from app.database.mongo import get_database
 from app.services.activity import log_activity
@@ -24,7 +24,15 @@ class GenerationPipeline:
 
     async def _set_stage(self, job, video_id, stage: str, progress: int, extra_video: dict | None = None) -> None:
         await self.jobs.jobs.heartbeat(job["_id"], progress=progress, stage=stage)
-        updates = {"generation_status": "processing", "updated_at": utcnow(), "current_stage": stage}
+        updates = {"updated_at": utcnow(), "current_stage": stage}
+        # Keep generation_status aligned with the real outcome so published
+        # videos never stay stuck on "processing" in the UI.
+        if stage in {"PUBLISHED", "SCHEDULED", "VIDEO_VALIDATED"}:
+            updates["generation_status"] = "completed"
+        elif stage == "QUALITY_GATE_FAILED":
+            updates["generation_status"] = "failed"
+        elif stage != "UPLOADING":
+            updates["generation_status"] = "processing"
         if extra_video:
             updates.update(extra_video)
         await self.db.videos.update_one({"_id": video_id}, {"$set": updates})
@@ -45,6 +53,22 @@ class GenerationPipeline:
         ):
             video = await self.db.videos.find_one({"_id": video_id})
             if video and video.get("generation_status") == "completed":
+                script = video.get("script") or {}
+                if telugu_ratio(str(script.get("narration") or "")) < 0.35:
+                    raise AppError("Video was not published because the script failed Telugu validation", status_code=502, code="publish_validation_failed")
+                if not (video.get("validation") or {}).get("duration"):
+                    raise AppError("Video was not published because render validation is missing", status_code=502, code="publish_validation_failed")
+                quality = video.get("quality_gate")
+                if not quality:
+                    from app.growth.service import GrowthService
+
+                    quality = await GrowthService().evaluate_video_quality(video)
+                if not quality.get("passed"):
+                    raise AppError(
+                        f"Upload blocked by quality gate (score {quality.get('score')})",
+                        status_code=502,
+                        code="quality_gate_failed",
+                    )
                 await self._upload(job, video)
 
         await self.db.videos.update_one(
@@ -85,6 +109,12 @@ class GenerationPipeline:
                     "created_at": utcnow(),
                 }
             )
+            try:
+                from app.growth.content_optimizer import generate_content_experiments
+
+                await generate_content_experiments(self.db, video_id, script)
+            except Exception as exc:
+                await self.jobs.append_log(job["_id"], f"Content experiment warning: {exc}")
             await self._set_stage(
                 job,
                 video_id,
@@ -92,7 +122,7 @@ class GenerationPipeline:
                 25,
                 {
                     "script": script,
-                    "title": script.get("title") or video["title"],
+                    "title": script.get("selected_title") or script.get("title") or video["title"],
                     "description": script.get("description") or "",
                     "hashtags": script.get("hashtags") or [],
                     "script_path": relative_storage_path(script_path),
@@ -137,12 +167,41 @@ class GenerationPipeline:
         height = int(await self.settings.get_value("video_height", 1920) or 1920)
         fps = int(await self.settings.get_value("video_fps", 30) or 30)
         bitrate = str(await self.settings.get_value("video_bitrate", "6M") or "6M")
+        burn_subtitles = bool(video.get("enable_subtitles", await self.settings.get_value("subtitles_enabled", True)))
         engine = VideoEngine(width=width, height=height, fps=fps, bitrate=bitrate)
         video_path = asset_path("videos", asset_id, "mp4")
         subtitle_path = asset_path("subtitles", asset_id, "srt")
         thumbnail_path = asset_path("thumbnails", asset_id, "jpg")
-        duration_target = int(video.get("duration") or 45)
-        validation = engine.render(
+
+        import asyncio
+
+        loop = asyncio.get_running_loop()
+        last_report = {"progress": -1}
+
+        async def _on_progress(payload: dict) -> None:
+            stage = str(payload.get("stage") or "ANIMATION_RENDERING")
+            progress = int(payload.get("progress") or 50)
+            extra = {
+                "render_progress": {
+                    "total_scenes": payload.get("total_scenes"),
+                    "current_scene": payload.get("current_scene"),
+                    "current_scene_type": payload.get("current_scene_type"),
+                    "visual_type": payload.get("visual_type"),
+                    "rendered_frames": payload.get("rendered_frames"),
+                    "total_frames": payload.get("total_frames"),
+                }
+            }
+            await self._set_stage(job, video_id, stage, progress, extra)
+
+        def on_progress(payload: dict) -> None:
+            progress = int(payload.get("progress") or 0)
+            if abs(progress - last_report["progress"]) < 2 and payload.get("stage") == "ANIMATION_RENDERING":
+                return
+            last_report["progress"] = progress
+            asyncio.run_coroutine_threadsafe(_on_progress(payload), loop)
+
+        validation = await asyncio.to_thread(
+            engine.render,
             script=script,
             audio_path=resolve_stored_path(relative_storage_path(audio_path)),
             output_video=video_path,
@@ -151,9 +210,10 @@ class GenerationPipeline:
             category=video["category"],
             template=video.get("animation_template") or "educational_cards",
             word_timings=word_timings,
-            burn_subtitles=bool(video.get("enable_subtitles", True)),
+            burn_subtitles=burn_subtitles,
             min_duration=8,
             max_duration=75,
+            progress_callback=on_progress,
         )
         await self._set_stage(
             job,
@@ -176,6 +236,28 @@ class GenerationPipeline:
             85,
             {"thumbnail_path": relative_storage_path(thumbnail_path)},
         )
+        video = await self.db.videos.find_one({"_id": video_id})
+        from app.growth.service import GrowthService
+
+        quality = await GrowthService().evaluate_video_quality(video or {})
+        if not quality.get("passed"):
+            await self._set_stage(
+                job,
+                video_id,
+                "QUALITY_GATE_FAILED",
+                92,
+                {
+                    "generation_status": "failed",
+                    "validation": validation,
+                    "quality_gate": quality,
+                    "error_message": f"Quality gate failed (score {quality.get('score')})",
+                },
+            )
+            raise AppError(
+                f"Quality gate failed with score {quality.get('score')}",
+                status_code=502,
+                code="quality_gate_failed",
+            )
         await self._set_stage(
             job,
             video_id,
@@ -184,6 +266,7 @@ class GenerationPipeline:
             {
                 "generation_status": "completed",
                 "validation": validation,
+                "quality_gate": quality,
                 "error_message": None,
             },
         )
@@ -242,6 +325,7 @@ class GenerationPipeline:
         updates = {
             "youtube_video_id": result["youtube_video_id"],
             "youtube_url": result.get("youtube_url") or f"https://www.youtube.com/watch?v={result['youtube_video_id']}",
+            "generation_status": "completed",
             "updated_at": utcnow(),
         }
         if scheduled:
@@ -256,7 +340,7 @@ class GenerationPipeline:
             {"_id": intent_result.inserted_id},
             {"$set": {"status": "completed", "youtube_video_id": result["youtube_video_id"], "completed_at": utcnow()}},
         )
-        await self._set_stage(job, video_id, stage, 100)
+        await self._set_stage(job, video_id, stage, 100, {"generation_status": "completed"})
         await log_activity(
             "upload_completed",
             f"Uploaded video to YouTube as {result['youtube_video_id']}",

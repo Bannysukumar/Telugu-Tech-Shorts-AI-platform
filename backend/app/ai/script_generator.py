@@ -16,31 +16,37 @@ REQUIRED_SECTIONS = [
 ]
 
 
-SYSTEM_PROMPT = """You are an expert Telugu technology educator writing original YouTube Shorts narration.
+SYSTEM_PROMPT = """You are an expert Telugu technology educator writing high-retention YouTube Shorts narration.
 Return ONLY valid JSON.
 Rules:
-- Write natural spoken Telugu.
+- Write natural spoken Telugu with short sentences.
+- One main concept per video. No filler. No misleading clickbait.
 - Keep important technical terms in English when that improves understanding.
 - Never invent version-specific, pricing, security, or current-event claims.
-- Teach only stable fundamentals.
-- Do not copy the sample wording from the user prompt.
-- Keep the narration concise enough for the requested duration.
+- Teach only stable fundamentals. Do not copy competitor scripts.
+- Deliver value immediately. Explain why the topic matters with a relatable example.
 JSON schema:
 {
-  "title": "short English or mixed title",
+  "title": "selected title",
   "telugu_title": "Telugu headline",
-  "hook": "...",
-  "introduction": "...",
-  "definition": "...",
-  "analogy": "...",
-  "explanation": "...",
-  "example": "...",
+  "hook": "selected strongest hook",
+  "hook_alternatives": ["hook1", "hook2", "hook3"],
+  "selected_hook": "same as hook",
+  "title_candidates": ["title1", "title2", "title3"],
+  "selected_title": "same as title",
+  "introduction": "problem or question",
+  "definition": "simple definition",
+  "analogy": "relatable analogy",
+  "explanation": "clear explanation",
+  "example": "real-world example",
   "code_example": "optional short code or empty string",
-  "summary": "...",
-  "cta": "...",
+  "summary": "key takeaway",
+  "cta": "natural call to action",
   "description": "YouTube description in Telugu/English mix",
   "hashtags": ["#TeluguTech", "#Shorts"],
   "keywords": ["Git", "version control"],
+  "thumbnail_headline": "short mobile-readable headline",
+  "thumbnail_instructions": "design guidance",
   "scenes": [
     {"type": "intro", "heading": "...", "body": "..."},
     {"type": "title", "heading": "...", "body": "..."},
@@ -67,6 +73,36 @@ def narration_from_script(script: dict[str, Any]) -> str:
     return "\n\n".join([part for part in parts if part])
 
 
+def telugu_ratio(text: str) -> float:
+    letters = [ch for ch in text if ch.isalpha()]
+    if not letters:
+        return 0.0
+    telugu = [ch for ch in letters if "\u0c00" <= ch <= "\u0c7f"]
+    return len(telugu) / len(letters)
+
+
+def scenes_from_script(script: dict[str, Any]) -> list[dict[str, str]]:
+    topic = str(script.get("topic") or script.get("title") or "")
+    scenes = [
+        {"type": "intro", "section": "hook", "heading": script.get("telugu_title") or script.get("title", ""), "body": script.get("hook", ""), "topic": topic},
+        {"type": "title", "section": "introduction", "heading": script.get("telugu_title") or script.get("title", ""), "body": script.get("introduction", ""), "topic": topic},
+        {"type": "explanation", "section": "definition", "heading": "అర్థం చేసుకుందాం", "body": script.get("definition", ""), "topic": topic},
+        {"type": "diagram", "section": "analogy", "heading": "సులభమైన ఉదాహరణ", "body": script.get("analogy", ""), "topic": topic},
+    ]
+    if str(script.get("code_example", "")).strip():
+        scenes.append({"type": "code", "section": "explanation", "heading": "Practice", "body": script.get("explanation", ""), "topic": topic})
+    else:
+        scenes.append({"type": "explanation", "section": "explanation", "heading": "ఎలా పని చేస్తుంది", "body": script.get("explanation", ""), "topic": topic})
+    scenes.extend(
+        [
+            {"type": "example", "section": "example", "heading": "నిజమైన ఉదాహరణ", "body": script.get("example", ""), "topic": topic},
+            {"type": "summary", "section": "summary", "heading": "గుర్తుంచుకోండి", "body": script.get("summary", ""), "topic": topic},
+            {"type": "end", "section": "cta", "heading": "Follow for more", "body": script.get("cta", ""), "topic": topic},
+        ]
+    )
+    return scenes
+
+
 def validate_script(script: dict[str, Any], duration_seconds: int, include_code: bool) -> dict[str, Any]:
     missing = [section for section in REQUIRED_SECTIONS if not str(script.get(section, "")).strip()]
     if missing:
@@ -78,6 +114,8 @@ def validate_script(script: dict[str, Any], duration_seconds: int, include_code:
         raise AppError("Script is too short for the requested duration", status_code=502, code="script_too_short")
     if len(words) > maximum + 40:
         raise AppError("Script is too long for the requested duration", status_code=502, code="script_too_long")
+    if telugu_ratio(narration) < 0.35:
+        raise AppError("Script is not clear spoken Telugu", status_code=502, code="script_not_telugu")
     if include_code and not str(script.get("code_example", "")).strip():
         script["code_example"] = str(script.get("example", ""))[:280]
     script["narration"] = narration
@@ -86,8 +124,7 @@ def validate_script(script: dict[str, Any], duration_seconds: int, include_code:
         script["title"] = script.get("telugu_title") or "Telugu Tech Short"
     if not isinstance(script.get("hashtags"), list) or not script["hashtags"]:
         script["hashtags"] = ["#TeluguTech", "#Shorts", "#Education"]
-    if not isinstance(script.get("scenes"), list) or len(script["scenes"]) < 6:
-        script["scenes"] = _default_scenes(script)
+    script["scenes"] = scenes_from_script(script)
     return script
 
 
@@ -119,26 +156,25 @@ class ScriptGenerator:
         previous_explanations: list[str] | None = None,
         retries: int = 3,
     ) -> dict[str, Any]:
+        from app.growth.content_optimizer import build_retention_prompt, enhance_script_metadata, script_quality_score
+
         research = await maybe_research(topic)
-        avoid = "\n".join(previous_explanations or [])[:1500]
-        prompt = f"""
-Create an original Telugu educational Shorts script.
-Topic: {topic}
-Category: {category}
-Difficulty: {difficulty}
-Target duration seconds: {duration_seconds}
-Maximum narration words: {estimate_word_budget(duration_seconds)[1]}
-Keep the spoken script close to the target duration.
-Include code example: {include_code}
-Research status: {research}
-Previous explanations to avoid repeating:
-{avoid or "None"}
-"""
+        prompt = build_retention_prompt(
+            topic=topic,
+            category=category,
+            difficulty=difficulty,
+            duration_seconds=duration_seconds,
+            include_code=include_code,
+            research=research,
+            previous_explanations=previous_explanations or [],
+        )
         last_error: Exception | None = None
         for _ in range(retries):
             try:
                 raw = await self.client.generate_json(prompt, SYSTEM_PROMPT)
                 script = validate_script(raw, duration_seconds, include_code)
+                script = enhance_script_metadata(script, topic)
+                script["quality"] = script_quality_score(script, duration_seconds)
                 script["research"] = research
                 script["topic"] = topic
                 script["category"] = category

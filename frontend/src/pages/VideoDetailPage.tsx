@@ -1,8 +1,9 @@
 import { useParams } from "react-router-dom";
 import { VideosPage } from "./VideosPage";
 import { useQuery } from "@tanstack/react-query";
-import { api, mediaUrl } from "../services/api";
+import { api } from "../services/api";
 import { Card, PageHeader } from "../components/ui";
+import { VideoPlayer } from "../components/VideoPlayer";
 
 export function VideoDetailPage() {
   const { id } = useParams();
@@ -12,8 +13,16 @@ export function VideoDetailPage() {
     <div>
       <PageHeader title={video.data.title} subtitle={video.data.topic} />
       <Card>
-        {video.data.stream_url ? <video className="mx-auto max-h-[640px] rounded-xl" controls src={mediaUrl(video.data.stream_url)} /> : <p>Video file unavailable.</p>}
-        <pre className="mt-4 overflow-auto text-xs text-slate-300">{JSON.stringify(video.data.script, null, 2)}</pre>
+        <VideoPlayer
+          streamUrl={video.data.stream_url}
+          posterUrl={video.data.thumbnail_url}
+          generationStatus={video.data.generation_status}
+          publishingStatus={video.data.publishing_status}
+          renderProgress={video.data.render_progress}
+        />
+        {video.data.validation ? (
+          <pre className="mt-4 overflow-auto text-xs text-slate-400">{JSON.stringify(video.data.validation, null, 2)}</pre>
+        ) : null}
       </Card>
     </div>
   );

@@ -20,6 +20,14 @@ import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { ActivityPage } from "./pages/ActivityPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { VideoDetailPage } from "./pages/VideoDetailPage";
+import { GrowthOverviewPage } from "./pages/growth/GrowthOverviewPage";
+import { TopicIntelligencePage } from "./pages/growth/TopicIntelligencePage";
+import { CategoryIntelligencePage } from "./pages/growth/CategoryIntelligencePage";
+import { ContentOptimizerPage } from "./pages/growth/ContentOptimizerPage";
+import { PublishingOptimizerPage } from "./pages/growth/PublishingOptimizerPage";
+import { LearningCenterPage } from "./pages/growth/LearningCenterPage";
+import { AutomationControlsPage } from "./pages/growth/AutomationControlsPage";
+import { RenderingDiagnosticsPage } from "./pages/RenderingDiagnosticsPage";
 
 const client = new QueryClient();
 
@@ -44,6 +52,14 @@ export default function App() {
                 <Route path="/categories" element={<CategoriesPage />} />
                 <Route path="/youtube" element={<YouTubePage />} />
                 <Route path="/automation" element={<AutomationPage />} />
+                <Route path="/growth" element={<GrowthOverviewPage />} />
+                <Route path="/growth/topics" element={<TopicIntelligencePage />} />
+                <Route path="/growth/categories" element={<CategoryIntelligencePage />} />
+                <Route path="/growth/content" element={<ContentOptimizerPage />} />
+                <Route path="/growth/publishing" element={<PublishingOptimizerPage />} />
+                <Route path="/growth/learning" element={<LearningCenterPage />} />
+                <Route path="/growth/controls" element={<AutomationControlsPage />} />
+                <Route path="/diagnostics/rendering" element={<RenderingDiagnosticsPage />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/activity" element={<ActivityPage />} />
                 <Route path="/settings" element={<SettingsPage />} />

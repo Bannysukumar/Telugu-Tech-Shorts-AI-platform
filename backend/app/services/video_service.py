@@ -105,10 +105,13 @@ class VideoService:
             if scheduled <= now:
                 raise AppError("Scheduled time must be in the future", status_code=422)
 
+        from app.utils.text import topic_hash
+
         video = {
             "topic_id": topic_doc["_id"] if topic_doc else None,
             "title": topic_title,
             "topic": topic_title,
+            "topic_hash": topic_hash(topic_title),
             "category": category["name"],
             "difficulty": payload.difficulty,
             "language": "te",

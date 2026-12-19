@@ -94,3 +94,63 @@ async def ensure_indexes(db: AsyncDatabase) -> None:
             IndexModel([("worker_id", ASCENDING)], unique=True, name="uniq_worker_id"),
         ]
     )
+    await db.topic_discoveries.create_indexes(
+        [
+            IndexModel([("topic_hash", ASCENDING)], unique=True, name="uniq_topic_discoveries_hash"),
+            IndexModel([("status", ASCENDING)], name="topic_discoveries_status"),
+            IndexModel([("discovered_at", DESCENDING)], name="topic_discoveries_discovered_at"),
+            IndexModel([("score", DESCENDING)], name="topic_discoveries_score"),
+        ]
+    )
+    await db.topic_scores.create_indexes(
+        [
+            IndexModel([("topic_hash", ASCENDING), ("created_at", DESCENDING)], name="topic_scores_hash_created"),
+            IndexModel([("score", DESCENDING)], name="topic_scores_score"),
+        ]
+    )
+    await db.category_performance.create_indexes(
+        [
+            IndexModel([("category", ASCENDING)], unique=True, name="uniq_category_performance"),
+        ]
+    )
+    await db.content_experiments.create_indexes(
+        [
+            IndexModel([("video_id", ASCENDING)], name="content_experiments_video"),
+            IndexModel([("created_at", DESCENDING)], name="content_experiments_created"),
+        ]
+    )
+    await db.publishing_experiments.create_indexes(
+        [
+            IndexModel([("created_at", DESCENDING)], name="publishing_experiments_created"),
+        ]
+    )
+    await db.video_analytics.create_indexes(
+        [
+            IndexModel([("youtube_video_id", ASCENDING)], unique=True, name="uniq_video_analytics_yt"),
+            IndexModel([("collected_at", DESCENDING)], name="video_analytics_collected"),
+            IndexModel([("category", ASCENDING)], name="video_analytics_category"),
+        ]
+    )
+    await db.growth_insights.create_indexes(
+        [
+            IndexModel([("generated_at", DESCENDING)], name="growth_insights_generated"),
+        ]
+    )
+    await db.generation_deadlines.create_indexes(
+        [
+            IndexModel([("slot_key", ASCENDING)], unique=True, name="uniq_generation_deadlines_slot"),
+            IndexModel([("publish_at", ASCENDING)], name="generation_deadlines_publish_at"),
+            IndexModel([("status", ASCENDING)], name="generation_deadlines_status"),
+        ]
+    )
+    await db.publishing_slots.create_indexes(
+        [
+            IndexModel([("slot", ASCENDING)], unique=True, name="uniq_publishing_slots"),
+        ]
+    )
+    await db.optimization_history.create_indexes(
+        [
+            IndexModel([("kind", ASCENDING), ("created_at", DESCENDING)], name="optimization_history_kind"),
+            IndexModel([("created_at", DESCENDING)], name="optimization_history_created"),
+        ]
+    )

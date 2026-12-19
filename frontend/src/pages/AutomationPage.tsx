@@ -17,7 +17,7 @@ export function AutomationPage() {
 
   return (
     <div>
-      <PageHeader title="Automation" subtitle="Three daily slots, pause/resume, and persistent execution history." />
+      <PageHeader title="Automation" subtitle="Legacy scheduler controls. Prefer Autonomous Growth → Automation Controls for the full growth engine." />
       <Card className="space-y-4">
         <p>Status: {scheduler.data?.enabled ? "Running" : "Paused or disabled"}</p>
         <Input value={times} onChange={(e) => setTimes(e.target.value)} />

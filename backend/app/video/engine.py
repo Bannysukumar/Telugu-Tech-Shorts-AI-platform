@@ -1,13 +1,19 @@
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 from app.core.exceptions import AppError
+from app.video.scene_plan import enrich_scenes
 from app.video.scenes import SceneRenderer
 from app.video.subtitles import build_srt_from_words, write_srt
+from app.video.timeline import build_timeline, scene_at
 from app.video.templates import resolve_visual
 from app.video.thumbnail import generate_thumbnail
-from app.video.validator import validate_video
+from app.video.validator import validate_video, write_contact_sheet
 from app.voice.processing import probe_duration, run_ffmpeg
+
+
+ProgressCallback = Callable[[dict], None]
 
 
 def _escape_subtitles_path(path: Path) -> str:
@@ -38,10 +44,12 @@ class VideoEngine:
         burn_subtitles: bool = True,
         min_duration: float = 8,
         max_duration: float = 75,
+        progress_callback: ProgressCallback | None = None,
     ) -> dict:
         duration = probe_duration(audio_path)
-        scenes = script.get("scenes") or []
-        if len(scenes) < 4:
+        enrich_scenes(script, category)
+        timeline = build_timeline(script, word_timings or [], duration)
+        if len(timeline) < 4:
             raise AppError("Script does not contain enough scenes", status_code=500, code="invalid_scenes")
         srt, timing_mode = build_srt_from_words(word_timings or [], script.get("narration", ""), duration)
         write_srt(subtitle_path, srt)
@@ -50,6 +58,22 @@ class VideoEngine:
         code_text = script.get("code_example") or ""
         output_video.parent.mkdir(parents=True, exist_ok=True)
         silent_video = output_video.with_suffix(".silent.mp4")
+        contact_sheet = output_video.with_suffix(".contact.jpg")
+
+        def report(payload: dict) -> None:
+            if progress_callback:
+                progress_callback(payload)
+
+        report(
+            {
+                "stage": "ANIMATION_RENDERING",
+                "progress": 48,
+                "total_scenes": len(timeline),
+                "current_scene": 0,
+                "rendered_frames": 0,
+                "total_frames": 0,
+            }
+        )
 
         command = [
             "ffmpeg",
@@ -78,15 +102,35 @@ class VideoEngine:
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         assert process.stdin is not None
         total_frames = max(int(duration * self.fps), self.fps * 8)
-        scene_count = len(scenes)
+        sample_frames: list = []
+        sample_every = max(total_frames // 6, 1)
         try:
             for frame_index in range(total_frames):
+                now = frame_index / self.fps
                 t_global = frame_index / max(total_frames - 1, 1)
-                scene_pos = t_global * scene_count
-                scene_index = min(int(scene_pos), scene_count - 1)
-                local_t = scene_pos - scene_index
-                image = self.renderer.render(scenes[scene_index], local_t, t_global, visual, code_text)
+                scene, local_t = scene_at(timeline, now)
+                image = self.renderer.render(scene, local_t, t_global, visual, code_text, category=category)
                 process.stdin.write(image.tobytes())
+                if frame_index % sample_every == 0 and len(sample_frames) < 6:
+                    sample_frames.append(image.copy())
+                if frame_index % max(self.fps, 1) == 0:
+                    scene_idx = next(
+                        (i for i, item in enumerate(timeline, start=1) if item["start"] <= now < item["end"]),
+                        len(timeline),
+                    )
+                    pct = 48 + int(27 * (frame_index / max(total_frames - 1, 1)))
+                    report(
+                        {
+                            "stage": "ANIMATION_RENDERING",
+                            "progress": min(75, pct),
+                            "total_scenes": len(timeline),
+                            "current_scene": scene_idx,
+                            "current_scene_type": scene.get("type"),
+                            "visual_type": scene.get("visual_type"),
+                            "rendered_frames": frame_index + 1,
+                            "total_frames": total_frames,
+                        }
+                    )
             process.stdin.close()
             stderr = process.stderr.read().decode("utf-8", errors="ignore") if process.stderr else ""
             code = process.wait(timeout=600)
@@ -96,10 +140,16 @@ class VideoEngine:
             process.kill()
             raise
 
+        report({"stage": "AUDIO_SYNC", "progress": 78, "rendered_frames": total_frames, "total_frames": total_frames})
         mux_args = ["-i", str(silent_video), "-i", str(audio_path)]
         filter_args: list[str] = []
         if burn_subtitles:
-            style = "FontName=Noto Sans Telugu,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=3,Outline=2,Shadow=0,MarginV=140,Alignment=2"
+            # Captions stay near the bottom — PlayRes matches canvas so MarginV is correct.
+            style = (
+                "FontName=Noto Sans Telugu,FontSize=36,PrimaryColour=&H00FFFFFF,"
+                "OutlineColour=&H00081420,BackColour=&H99081420,BorderStyle=3,Outline=2,Shadow=0,"
+                "MarginL=70,MarginR=70,MarginV=120,Alignment=2,PlayResX=1080,PlayResY=1920"
+            )
             filter_args = ["-vf", f"subtitles='{_escape_subtitles_path(subtitle_path)}':force_style='{style}'"]
         run_ffmpeg(
             [
@@ -123,6 +173,7 @@ class VideoEngine:
         if silent_video.exists():
             silent_video.unlink()
 
+        report({"stage": "THUMBNAIL", "progress": 86})
         generate_thumbnail(
             thumbnail_path,
             title=script.get("title") or script.get("topic") or "Telugu Tech",
@@ -131,12 +182,17 @@ class VideoEngine:
             width=self.width,
             height=self.height,
         )
+        if sample_frames:
+            write_contact_sheet(sample_frames, contact_sheet)
+
+        report({"stage": "QUALITY_VALIDATION", "progress": 92})
         validation = validate_video(
             output_video,
             expected_width=self.width,
             expected_height=self.height,
             min_duration=min_duration,
             max_duration=max_duration,
+            require_visual_variance=True,
         )
         validation["subtitle_timing"] = timing_mode
         validation["subtitle_timing_note"] = (
@@ -144,4 +200,8 @@ class VideoEngine:
             if timing_mode == "word"
             else "Sentence-level timings estimated from narration length. Word-level accuracy is not claimed."
         )
+        validation["scene_count"] = len(timeline)
+        validation["visual_types"] = sorted({item["scene"].get("visual_type") for item in timeline if item["scene"].get("visual_type")})
+        validation["contact_sheet"] = str(contact_sheet) if contact_sheet.exists() else None
+        report({"stage": "VIDEO_VALIDATED", "progress": 95, "validation": {"duration": validation.get("duration")}})
         return validation

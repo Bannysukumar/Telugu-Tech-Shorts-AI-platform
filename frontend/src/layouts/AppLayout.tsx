@@ -2,25 +2,34 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Activity,
   BarChart3,
+  Brain,
   CalendarClock,
   Clapperboard,
   FolderKanban,
+  Gauge,
   LayoutDashboard,
+  Lightbulb,
   LogOut,
   Menu,
   PlaySquare,
+  Rocket,
   Settings,
   Sparkles,
   Tags,
   TriangleAlert,
   Youtube,
   Clock3,
+  SlidersHorizontal,
+  LineChart,
+  Stethoscope,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { cn } from "../utils/cn";
 
-const links = [
+type NavItem = { to: string; label: string; icon: typeof LayoutDashboard; section?: string };
+
+const links: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/videos", label: "All Videos", icon: PlaySquare },
   { to: "/generate", label: "Generate Video", icon: Sparkles },
@@ -32,6 +41,14 @@ const links = [
   { to: "/categories", label: "Categories", icon: Tags },
   { to: "/youtube", label: "YouTube Channel", icon: Youtube },
   { to: "/automation", label: "Automation", icon: Clock3 },
+  { to: "/growth", label: "Growth Overview", icon: Rocket, section: "Autonomous Growth" },
+  { to: "/growth/topics", label: "Topic Intelligence", icon: Lightbulb, section: "Autonomous Growth" },
+  { to: "/growth/categories", label: "Category Intelligence", icon: Gauge, section: "Autonomous Growth" },
+  { to: "/growth/content", label: "Content Optimizer", icon: Brain, section: "Autonomous Growth" },
+  { to: "/growth/publishing", label: "Publishing Optimizer", icon: CalendarClock, section: "Autonomous Growth" },
+  { to: "/growth/learning", label: "Learning Center", icon: LineChart, section: "Autonomous Growth" },
+  { to: "/growth/controls", label: "Automation Controls", icon: SlidersHorizontal, section: "Autonomous Growth" },
+  { to: "/diagnostics/rendering", label: "Rendering Diagnostics", icon: Stethoscope },
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/activity", label: "Activity Logs", icon: Activity },
   { to: "/settings", label: "Settings", icon: Settings },
@@ -57,22 +74,29 @@ export function AppLayout() {
           </button>
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-3">
-          {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              end={link.to === "/"}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 hover:bg-white/5",
-                  isActive && "bg-accent-purple/20 text-white"
-                )
-              }
-            >
-              <link.icon size={18} />
-              {!collapsed && <span>{link.label}</span>}
-            </NavLink>
-          ))}
+          {links.map((link, index) => {
+            const showSection = Boolean(link.section) && links[index - 1]?.section !== link.section;
+            return (
+              <div key={link.to}>
+                {showSection && !collapsed && (
+                  <p className="px-3 pb-1 pt-4 text-[11px] uppercase tracking-[0.18em] text-accent-blue">{link.section}</p>
+                )}
+                <NavLink
+                  to={link.to}
+                  end={link.to === "/" || link.to === "/growth"}
+                  className={({ isActive }) =>
+                    cn(
+                      "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 hover:bg-white/5",
+                      isActive && "bg-accent-purple/20 text-white"
+                    )
+                  }
+                >
+                  <link.icon size={18} />
+                  {!collapsed && <span>{link.label}</span>}
+                </NavLink>
+              </div>
+            );
+          })}
         </nav>
         <button
           className="m-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 hover:bg-white/5"

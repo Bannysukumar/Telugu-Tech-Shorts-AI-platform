@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api import activity, analytics, auth, categories, dashboard, jobs, scheduler, settings, system, topics, videos, youtube
+from app.api import activity, analytics, auth, categories, dashboard, diagnostics, growth, jobs, scheduler, settings, system, topics, videos, youtube
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
@@ -15,3 +15,5 @@ api_router.include_router(settings.router)
 api_router.include_router(analytics.router)
 api_router.include_router(activity.router)
 api_router.include_router(system.router)
+api_router.include_router(growth.router)
+api_router.include_router(diagnostics.router)

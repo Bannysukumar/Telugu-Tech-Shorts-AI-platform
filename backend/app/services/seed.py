@@ -40,6 +40,14 @@ DEFAULT_SETTINGS = {
     "cleanup_enabled": False,
     "research_enabled": False,
     "research_source_url": "",
+    "growth_autonomous_enabled": True,
+    "growth_research_frequency_minutes": 360,
+    "publish_safety_buffer_minutes": 30,
+    "growth_quality_threshold": 70,
+    "growth_backup_ready_target": 1,
+    "growth_manual_approval_mode": False,
+    "growth_auto_approve_topics": True,
+    "growth_publishing_optimization": True,
 }
 
 

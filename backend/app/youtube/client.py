@@ -46,7 +46,7 @@ class YouTubeServiceClient:
             }
         }
 
-    def authorization_url(self, state: str) -> str:
+    def authorization_url(self, state: str) -> tuple[str, str | None]:
         flow = Flow.from_client_config(self._client_config(), scopes=SCOPES, redirect_uri=self.settings.youtube_redirect_uri)
         url, _ = flow.authorization_url(
             access_type="offline",
@@ -54,10 +54,12 @@ class YouTubeServiceClient:
             prompt="consent",
             state=state,
         )
-        return url
+        return url, getattr(flow, "code_verifier", None)
 
-    async def exchange_code(self, code: str) -> dict[str, Any]:
+    async def exchange_code(self, code: str, code_verifier: str | None = None) -> dict[str, Any]:
         flow = Flow.from_client_config(self._client_config(), scopes=SCOPES, redirect_uri=self.settings.youtube_redirect_uri)
+        if code_verifier:
+            flow.code_verifier = code_verifier
         flow.fetch_token(code=code)
         credentials = flow.credentials
         youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)

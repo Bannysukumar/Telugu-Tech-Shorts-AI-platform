@@ -31,7 +31,7 @@ function PublishedCard({ video }: { video: Video }) {
   });
   return (
     <Card>
-      {video.thumbnail_url ? <img src={mediaUrl(video.thumbnail_url)} alt="" className="mb-3 h-40 w-full rounded-xl object-cover" /> : null}
+      {video.thumbnail_url ? <img src={mediaUrl(video.thumbnail_url)} alt="" className="mb-3 h-56 w-full rounded-xl object-contain bg-navy-900" /> : null}
       <h3 className="font-medium">{video.title}</h3>
       <p className="text-sm text-slate-400">{video.youtube_video_id} · {video.category} · {formatDuration(video.duration)}</p>
       <p className="text-xs text-slate-500">{formatIst(video.published_at)}</p>

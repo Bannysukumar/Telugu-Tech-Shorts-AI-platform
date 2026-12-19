@@ -48,7 +48,7 @@ class OllamaClient:
             "model": model,
             "stream": False,
             "format": "json",
-            "options": {"temperature": temperature},
+            "options": {"temperature": temperature, "num_predict": 2800},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": prompt},

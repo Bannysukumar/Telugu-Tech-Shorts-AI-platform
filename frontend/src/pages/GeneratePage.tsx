@@ -31,7 +31,7 @@ export function GeneratePage() {
     duration_seconds: 45,
     voice: "te-IN-ShrutiNeural",
     animation_template: "educational_cards",
-    enable_subtitles: true,
+    enable_subtitles: false,
     generate_thumbnail: true,
     include_code_example: true,
     action: "save",

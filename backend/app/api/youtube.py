@@ -22,8 +22,10 @@ async def youtube_status(user=Depends(get_current_user)):
 async def youtube_connect(user=Depends(get_current_user)):
     state = secrets.token_urlsafe(24)
     db = get_database()
-    await db.oauth_states.insert_one({"state": state, "user_id": user["_id"], "created_at": utcnow()})
-    url = YouTubeServiceClient().authorization_url(state)
+    url, code_verifier = YouTubeServiceClient().authorization_url(state)
+    await db.oauth_states.insert_one(
+        {"state": state, "user_id": user["_id"], "code_verifier": code_verifier, "created_at": utcnow()}
+    )
     return {"authorization_url": url}
 
 
@@ -34,7 +36,7 @@ async def youtube_callback(code: str = Query(...), state: str = Query(...)):
     if not stored:
         return RedirectResponse(url=f"{get_settings().public_base_url}/youtube?error=invalid_state")
     await db.oauth_states.delete_one({"_id": stored["_id"]})
-    result = await YouTubeServiceClient().exchange_code(code)
+    result = await YouTubeServiceClient().exchange_code(code, stored.get("code_verifier"))
     await log_activity("youtube_connected", f"Connected channel {result['channel_name']}", user_id=stored.get("user_id"), entity_type="youtube")
     return RedirectResponse(url=f"{get_settings().public_base_url}/youtube?connected=1")
 
