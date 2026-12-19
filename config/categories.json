@@ -1,0 +1,14 @@
+[
+  {"name": "Programming", "description": "Core programming concepts and languages", "enabled": true, "priority": 120},
+  {"name": "Git/GitHub", "description": "Version control and collaboration", "enabled": true, "priority": 110},
+  {"name": "Web development", "description": "Frontend, backend, and web fundamentals", "enabled": true, "priority": 100},
+  {"name": "Artificial intelligence", "description": "AI, machine learning, and LLMs", "enabled": true, "priority": 95},
+  {"name": "Cybersecurity", "description": "Defensive security fundamentals", "enabled": true, "priority": 90},
+  {"name": "Blockchain", "description": "Distributed ledgers and smart contracts", "enabled": true, "priority": 70},
+  {"name": "Cloud computing", "description": "Cloud platforms and architecture", "enabled": true, "priority": 85},
+  {"name": "DevOps", "description": "CI/CD, containers, and operations", "enabled": true, "priority": 88},
+  {"name": "Databases", "description": "SQL, NoSQL, and data modeling", "enabled": true, "priority": 92},
+  {"name": "Networking", "description": "Internet, protocols, and network basics", "enabled": true, "priority": 80},
+  {"name": "Computer science", "description": "Algorithms, OS, and CS fundamentals", "enabled": true, "priority": 86},
+  {"name": "Software engineering", "description": "Design, testing, and engineering practice", "enabled": true, "priority": 84}
+]

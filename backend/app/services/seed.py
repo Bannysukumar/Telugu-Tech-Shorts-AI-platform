@@ -1,0 +1,146 @@
+import json
+from pathlib import Path
+
+from app.core.config import get_settings
+from app.database.mongo import get_database
+from app.repositories.categories import CategoryRepository
+from app.repositories.settings import SettingsRepository
+from app.repositories.topics import TopicRepository
+from app.utils.text import topic_hash
+from app.utils.time import utcnow
+
+
+DEFAULT_SETTINGS = {
+    "app_name": "Telugu Tech Shorts AI",
+    "timezone": "Asia/Kolkata",
+    "retention_days": 90,
+    "ollama_base_url": None,
+    "ollama_model": None,
+    "ollama_timeout_seconds": None,
+    "ollama_temperature": None,
+    "script_language": "te",
+    "tts_provider": None,
+    "tts_voice": None,
+    "tts_rate": None,
+    "tts_volume": None,
+    "video_width": None,
+    "video_height": None,
+    "video_fps": None,
+    "video_bitrate": None,
+    "default_duration_seconds": None,
+    "subtitles_enabled": True,
+    "animation_template": "educational_cards",
+    "scheduler_enabled": None,
+    "daily_video_count": None,
+    "publish_times": None,
+    "generate_lead_minutes": 90,
+    "retry_limit": None,
+    "worker_concurrency": None,
+    "youtube_default_privacy": None,
+    "cleanup_enabled": False,
+    "research_enabled": False,
+    "research_source_url": "",
+}
+
+
+def _config_path(filename: str) -> Path:
+    settings = get_settings()
+    candidates = [
+        Path(settings.config_dir) / filename,
+        Path("/config") / filename,
+        Path(__file__).resolve().parents[3] / "config" / filename,
+        Path(__file__).resolve().parents[2] / "config" / filename,
+    ]
+    for path in candidates:
+        if path.exists():
+            return path
+    raise FileNotFoundError(f"Missing config file: {filename}")
+
+
+async def seed_defaults() -> None:
+    db = get_database()
+    categories = CategoryRepository(db)
+    topics = TopicRepository(db)
+    settings_repo = SettingsRepository(db)
+    runtime = get_settings()
+
+    existing_categories = await categories.list_all()
+    name_to_id = {item["name"]: item["_id"] for item in existing_categories}
+
+    if not existing_categories:
+        payload = json.loads(_config_path("categories.json").read_text(encoding="utf-8"))
+        now = utcnow()
+        for item in payload:
+            doc = {
+                "name": item["name"],
+                "description": item.get("description", ""),
+                "enabled": item.get("enabled", True),
+                "priority": item.get("priority", 0),
+                "created_at": now,
+            }
+            saved = await categories.insert(doc)
+            name_to_id[saved["name"]] = saved["_id"]
+
+    topic_count = await db.topics.count_documents({})
+    if topic_count == 0:
+        payload = json.loads(_config_path("topics.json").read_text(encoding="utf-8"))
+        now = utcnow()
+        for item in payload:
+            category_id = name_to_id.get(item["category"])
+            if not category_id:
+                continue
+            hashed = topic_hash(item["title"])
+            if await topics.find_by_hash(hashed):
+                continue
+            await topics.insert(
+                {
+                    "title": item["title"],
+                    "category_id": category_id,
+                    "difficulty": item.get("difficulty", "beginner"),
+                    "language": "te",
+                    "topic_hash": hashed,
+                    "enabled": True,
+                    "is_used": False,
+                    "last_used_at": None,
+                    "usage_history": [],
+                    "created_at": now,
+                }
+            )
+
+    current = await settings_repo.get_all_map()
+    defaults = {
+        **DEFAULT_SETTINGS,
+        "app_name": runtime.app_name,
+        "timezone": runtime.app_timezone,
+        "ollama_base_url": runtime.ollama_base_url,
+        "ollama_model": runtime.ollama_model,
+        "ollama_timeout_seconds": runtime.ollama_timeout_seconds,
+        "ollama_temperature": runtime.ollama_temperature,
+        "tts_provider": runtime.tts_provider,
+        "tts_voice": runtime.tts_voice,
+        "tts_rate": runtime.tts_rate,
+        "tts_volume": runtime.tts_volume,
+        "video_width": runtime.video_width,
+        "video_height": runtime.video_height,
+        "video_fps": runtime.video_fps,
+        "video_bitrate": runtime.video_bitrate,
+        "default_duration_seconds": runtime.default_duration_seconds,
+        "scheduler_enabled": runtime.scheduler_enabled,
+        "daily_video_count": runtime.daily_video_count,
+        "publish_times": runtime.publish_time_list,
+        "retry_limit": runtime.job_max_attempts,
+        "worker_concurrency": runtime.worker_concurrency,
+        "youtube_default_privacy": runtime.youtube_default_privacy,
+    }
+    for key, value in defaults.items():
+        if key not in current:
+            await settings_repo.upsert(key, value)
+
+    if await db.scheduler_state.count_documents({}) == 0:
+        await db.scheduler_state.insert_one(
+            {
+                "enabled": runtime.scheduler_enabled,
+                "paused": False,
+                "updated_at": utcnow(),
+            }
+        )

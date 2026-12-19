@@ -1,0 +1,96 @@
+from pymongo import ASCENDING, DESCENDING, IndexModel
+from pymongo.asynchronous.database import AsyncDatabase
+
+
+async def ensure_indexes(db: AsyncDatabase) -> None:
+    await db.users.create_indexes(
+        [
+            IndexModel([("email", ASCENDING)], unique=True, name="uniq_users_email"),
+            IndexModel([("created_at", DESCENDING)], name="users_created_at"),
+        ]
+    )
+    await db.videos.create_indexes(
+        [
+            IndexModel([("generation_status", ASCENDING)], name="videos_generation_status"),
+            IndexModel([("publishing_status", ASCENDING)], name="videos_publishing_status"),
+            IndexModel([("youtube_video_id", ASCENDING)], name="videos_youtube_video_id"),
+            IndexModel([("scheduled_publish_at", ASCENDING)], name="videos_scheduled_publish_at"),
+            IndexModel([("created_at", DESCENDING)], name="videos_created_at"),
+            IndexModel([("topic_id", ASCENDING)], name="videos_topic_id"),
+            IndexModel([("category", ASCENDING)], name="videos_category"),
+        ]
+    )
+    await db.topics.create_indexes(
+        [
+            IndexModel([("topic_hash", ASCENDING)], unique=True, name="uniq_topics_hash"),
+            IndexModel([("category_id", ASCENDING)], name="topics_category_id"),
+            IndexModel([("is_used", ASCENDING)], name="topics_is_used"),
+            IndexModel([("created_at", DESCENDING)], name="topics_created_at"),
+        ]
+    )
+    await db.categories.create_indexes(
+        [
+            IndexModel([("name", ASCENDING)], unique=True, name="uniq_categories_name"),
+            IndexModel([("priority", DESCENDING)], name="categories_priority"),
+        ]
+    )
+    await db.jobs.create_indexes(
+        [
+            IndexModel([("status", ASCENDING)], name="jobs_status"),
+            IndexModel([("video_id", ASCENDING)], name="jobs_video_id"),
+            IndexModel([("created_at", DESCENDING)], name="jobs_created_at"),
+            IndexModel([("job_type", ASCENDING), ("status", ASCENDING)], name="jobs_type_status"),
+            IndexModel([("dedupe_key", ASCENDING)], unique=True, sparse=True, name="uniq_jobs_dedupe_key"),
+        ]
+    )
+    await db.youtube_accounts.create_indexes(
+        [
+            IndexModel([("channel_id", ASCENDING)], unique=True, sparse=True, name="uniq_youtube_channel_id"),
+        ]
+    )
+    await db.settings.create_indexes(
+        [
+            IndexModel([("key", ASCENDING)], unique=True, name="uniq_settings_key"),
+        ]
+    )
+    await db.activity_logs.create_indexes(
+        [
+            IndexModel([("created_at", DESCENDING)], name="activity_created_at"),
+            IndexModel([("user_id", ASCENDING)], name="activity_user_id"),
+            IndexModel([("action", ASCENDING)], name="activity_action"),
+        ]
+    )
+    await db.daily_analytics.create_indexes(
+        [
+            IndexModel([("date", ASCENDING)], unique=True, name="uniq_daily_analytics_date"),
+        ]
+    )
+    await db.refresh_tokens.create_indexes(
+        [
+            IndexModel([("token_hash", ASCENDING)], unique=True, name="uniq_refresh_token_hash"),
+            IndexModel([("user_id", ASCENDING)], name="refresh_user_id"),
+            IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0, name="refresh_expires_ttl"),
+        ]
+    )
+    await db.login_attempts.create_indexes(
+        [
+            IndexModel([("key", ASCENDING)], unique=True, name="uniq_login_attempt_key"),
+            IndexModel([("expires_at", ASCENDING)], expireAfterSeconds=0, name="login_attempts_ttl"),
+        ]
+    )
+    await db.schedule_executions.create_indexes(
+        [
+            IndexModel([("slot_key", ASCENDING)], unique=True, name="uniq_schedule_slot_key"),
+            IndexModel([("created_at", DESCENDING)], name="schedule_created_at"),
+        ]
+    )
+    await db.script_versions.create_indexes(
+        [
+            IndexModel([("video_id", ASCENDING), ("version", DESCENDING)], name="script_versions_video"),
+        ]
+    )
+    await db.worker_status.create_indexes(
+        [
+            IndexModel([("worker_id", ASCENDING)], unique=True, name="uniq_worker_id"),
+        ]
+    )

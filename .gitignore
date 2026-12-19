@@ -1,0 +1,63 @@
+# Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+credentials.json
+client_secret*.json
+token.json
+youtube_token*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.tsbuildinfo
+*.tsbuildinfo
+*.log
+npm-debug.log*
+
+# Storage and generated media
+storage/videos/*
+storage/thumbnails/*
+storage/audio/*
+storage/scripts/*
+storage/subtitles/*
+storage/temp/*
+storage/logs/*
+storage/backups/*
+!storage/**/.gitkeep
+data/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Docker
+.docker/
+
+# Test artifacts
+backend/tests/.tmp/
+coverage/

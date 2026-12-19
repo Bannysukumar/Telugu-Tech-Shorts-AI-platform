@@ -1,0 +1,176 @@
+name: telugu-tech-shorts-ai
+
+networks:
+  telugu-tech-network:
+    name: telugu-tech-network
+    driver: bridge
+
+volumes:
+  mongodb_data:
+    name: mongodb_data
+  ollama_data:
+    name: ollama_data
+
+services:
+  mongodb:
+    image: mongo:8.0.40
+    container_name: tts-mongodb
+    restart: unless-stopped
+    networks:
+      - telugu-tech-network
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE}
+      MONGO_APP_USERNAME: ${MONGO_APP_USERNAME}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD}
+      MONGO_DATABASE: ${MONGO_DATABASE}
+    volumes:
+      - mongodb_data:/data/db
+      - ./deployment/mongo/init-app-user.sh:/docker-entrypoint-initdb.d/01-init-app-user.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet -u $${MONGO_INITDB_ROOT_USERNAME} -p $${MONGO_INITDB_ROOT_PASSWORD} --authenticationDatabase admin --eval \"db.adminCommand('ping').ok\" | grep 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    mem_limit: ${MONGO_MEMORY_LIMIT:-1g}
+    # MongoDB is intentionally not published to the host.
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tts-backend
+    restart: unless-stopped
+    networks:
+      - telugu-tech-network
+    env_file:
+      - .env
+    environment:
+      MONGODB_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongodb:27017/${MONGO_DATABASE}?authSource=${MONGO_DATABASE}
+      STORAGE_ROOT: /data
+      APP_ROLE: api
+    volumes:
+      - ${HOST_STORAGE_PATH:-./storage}:/data
+      - ./config:/config:ro
+    expose:
+      - "8000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5)"]
+      interval: 15s
+      timeout: 8s
+      retries: 8
+      start_period: 25s
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-1g}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tts-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.runner"]
+    networks:
+      - telugu-tech-network
+    env_file:
+      - .env
+    environment:
+      MONGODB_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongodb:27017/${MONGO_DATABASE}?authSource=${MONGO_DATABASE}
+      STORAGE_ROOT: /data
+      APP_ROLE: worker
+    volumes:
+      - ${HOST_STORAGE_PATH:-./storage}:/data
+      - ./config:/config:ro
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from pathlib import Path; import time,sys; p=Path('/tmp/worker.heartbeat'); sys.exit(0 if p.exists() and time.time()-p.stat().st_mtime<90 else 1)"]
+      interval: 30s
+      timeout: 8s
+      retries: 5
+      start_period: 40s
+    mem_limit: ${WORKER_MEMORY_LIMIT:-2g}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tts-scheduler
+    restart: unless-stopped
+    command: ["python", "-m", "app.scheduler.runner"]
+    networks:
+      - telugu-tech-network
+    env_file:
+      - .env
+    environment:
+      MONGODB_URI: mongodb://${MONGO_APP_USERNAME}:${MONGO_APP_PASSWORD}@mongodb:27017/${MONGO_DATABASE}?authSource=${MONGO_DATABASE}
+      STORAGE_ROOT: /data
+      APP_ROLE: scheduler
+    volumes:
+      - ${HOST_STORAGE_PATH:-./storage}:/data
+      - ./config:/config:ro
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from pathlib import Path; import time,sys; p=Path('/tmp/scheduler.heartbeat'); sys.exit(0 if p.exists() and time.time()-p.stat().st_mtime<90 else 1)"]
+      interval: 30s
+      timeout: 8s
+      retries: 5
+      start_period: 40s
+    mem_limit: 512m
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: tts-frontend
+    restart: unless-stopped
+    networks:
+      - telugu-tech-network
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    mem_limit: 256m
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: tts-ollama
+    profiles: ["ollama"]
+    restart: unless-stopped
+    networks:
+      - telugu-tech-network
+    volumes:
+      - ollama_data:/root/.ollama
+    expose:
+      - "11434"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 8
+      start_period: 20s
+    mem_limit: 8g
