@@ -107,6 +107,72 @@ class SchedulerService:
             return
         await self._cycle().learn()
 
+    async def _schedule_ready_drafts(self, state: dict) -> list[dict]:
+        """Any finished Short still in draft gets the next free IST slot + upload job."""
+        from app.growth.publishing import next_available_publish_slot
+
+        if bool(await self.settings.get_value("growth_manual_approval_mode", False)):
+            return []
+        ready = await self.db.videos.find(
+            {
+                "generation_status": "completed",
+                "publishing_status": {"$in": ["draft", "ready", "private", "pending", None]},
+                "youtube_video_id": None,
+                "video_path": {"$ne": None},
+            }
+        ).sort("created_at", 1).to_list(length=5)
+        scheduled = []
+        for video in ready:
+            slot = await next_available_publish_slot(
+                self.db,
+                timezone_name=state["timezone"] or "Asia/Kolkata",
+                publish_times=state.get("publish_times") or ["09:00", "14:00", "20:00"],
+                daily_count=state["daily_video_count"],
+                safety_buffer_minutes=state.get("publish_safety_buffer_minutes") or 30,
+                generate_lead_minutes=state.get("generate_lead_minutes") or 90,
+                exclude_video_id=video["_id"],
+            )
+            if not slot:
+                break
+            publish_at = slot["publish_at"]
+            await self.db.videos.update_one(
+                {"_id": video["_id"]},
+                {
+                    "$set": {
+                        "scheduled_publish_at": publish_at,
+                        "requested_action": "schedule",
+                        "publishing_status": "scheduled",
+                        "publish_slot": slot.get("slot"),
+                        "publish_slot_key": slot.get("slot_key"),
+                        "updated_at": utcnow(),
+                    }
+                },
+            )
+            await self.db.generation_deadlines.update_one(
+                {"slot_key": slot["slot_key"]},
+                {
+                    "$set": {
+                        **slot,
+                        "status": "scheduled",
+                        "video_id": video["_id"],
+                        "updated_at": utcnow(),
+                    },
+                    "$setOnInsert": {"created_at": utcnow()},
+                },
+                upsert=True,
+            )
+            try:
+                await self.videos.jobs.enqueue(
+                    job_type="upload_video",
+                    video_id=video["_id"],
+                    payload={"mode": "schedule", "action": "schedule"},
+                    dedupe_key=f"upload:{video['_id']}:auto-slot",
+                )
+            except Exception:
+                pass
+            scheduled.append({"video_id": str(video["_id"]), "slot": slot.get("slot"), "publish_at": publish_at.isoformat()})
+        return scheduled
+
     async def tick(self) -> list[dict]:
         state = await self.get_state()
         if not state["enabled"]:
@@ -117,6 +183,8 @@ class SchedulerService:
         await self._maybe_research()
         await self._maybe_learn()
         deadlines = await self._cycle().plan_deadlines()
+        # Finish the loop for videos that already rendered but were never booked.
+        await self._schedule_ready_drafts(state)
 
         tz = ZoneInfo(state["timezone"] or "Asia/Kolkata")
         now_local = datetime.now(tz)
@@ -160,12 +228,23 @@ class SchedulerService:
         if manual_approval:
             action = "save"
             scheduled_at = None
-        elif target.get("publish_at"):
-            action = "schedule"
-            scheduled_at = target.get("publish_at")
         else:
-            action = "publish"
-            scheduled_at = None
+            # Always book a real future IST slot (never publish-now from the scheduler).
+            from app.growth.publishing import next_available_publish_slot
+
+            if not target.get("publish_at"):
+                slot = await next_available_publish_slot(
+                    self.db,
+                    timezone_name=state["timezone"] or "Asia/Kolkata",
+                    publish_times=state.get("publish_times") or ["09:00", "14:00", "20:00"],
+                    daily_count=state["daily_video_count"],
+                    safety_buffer_minutes=state.get("publish_safety_buffer_minutes") or 30,
+                    generate_lead_minutes=state.get("generate_lead_minutes") or 90,
+                )
+                if slot:
+                    target = {**target, **slot}
+            action = "schedule" if target.get("publish_at") else "save"
+            scheduled_at = target.get("publish_at")
 
         enable_subtitles = bool(await self.settings.get_value("subtitles_enabled", True))
         request = GenerateVideoRequest(

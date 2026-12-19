@@ -52,10 +52,17 @@ class GenerationPipeline:
 
         if job_type in {"generate_video", "regenerate_video", "regenerate_script", "regenerate_voice", "regenerate_animation"}:
             await self._generate(job, video, job_type)
-        if job_type in {"upload_video", "retry_upload"} or (
-            job_type == "generate_video" and (job.get("payload") or {}).get("action") in {"schedule", "publish"}
-        ):
+            # After a successful generate, always book the next IST publish slot
+            # unless this job was explicitly "publish now".
             video = await self.db.videos.find_one({"_id": video_id})
+            if video and video.get("generation_status") == "completed":
+                await self._assign_next_publish_slot(job, video)
+
+        video = await self.db.videos.find_one({"_id": video_id})
+        action = (job.get("payload") or {}).get("action") or (video or {}).get("requested_action")
+        if job_type in {"upload_video", "retry_upload"} or (
+            job_type in {"generate_video", "regenerate_video"} and action in {"schedule", "publish"}
+        ):
             if video and video.get("generation_status") == "completed":
                 script = video.get("script") or {}
                 if telugu_ratio(str(script.get("narration") or "")) < 0.35:
@@ -334,6 +341,80 @@ class GenerationPipeline:
             entity_id=str(video_id),
         )
 
+    async def _assign_next_publish_slot(self, job: dict, video: dict) -> None:
+        """Book the next free 09:00/14:00/20:00 IST slot right after generation."""
+        from app.growth.publishing import next_available_publish_slot
+
+        video_id = video["_id"]
+        action = (job.get("payload") or {}).get("action") or video.get("requested_action") or "schedule"
+        # Explicit publish-now stays immediate; everything else becomes scheduled.
+        if action == "publish":
+            return
+
+        existing = video.get("scheduled_publish_at")
+        if existing and existing > utcnow() and action == "schedule":
+            job.setdefault("payload", {})["action"] = "schedule"
+            await self.jobs.jobs.update_by_id(job["_id"], {"payload": job["payload"]})
+            return
+
+        publish_times = await self.settings.get_value("publish_times", ["09:00", "14:00", "20:00"])
+        if isinstance(publish_times, str):
+            publish_times = [part.strip() for part in publish_times.split(",") if part.strip()]
+        slot = await next_available_publish_slot(
+            self.db,
+            timezone_name=str(await self.settings.get_value("timezone", "Asia/Kolkata") or "Asia/Kolkata"),
+            publish_times=publish_times,
+            daily_count=int(await self.settings.get_value("daily_video_count", 3) or 3),
+            safety_buffer_minutes=int(await self.settings.get_value("publish_safety_buffer_minutes", 30) or 30),
+            generate_lead_minutes=int(await self.settings.get_value("generate_lead_minutes", 90) or 90),
+            exclude_video_id=video_id,
+        )
+        if not slot:
+            await self.jobs.append_log(job["_id"], "No free publish slot found — leaving as draft")
+            return
+
+        publish_at = slot["publish_at"]
+        updates = {
+            "scheduled_publish_at": publish_at,
+            "requested_action": "schedule",
+            "publishing_status": "scheduled",
+            "publish_slot": slot.get("slot"),
+            "publish_slot_key": slot.get("slot_key"),
+            "updated_at": utcnow(),
+        }
+        await self.db.videos.update_one({"_id": video_id}, {"$set": updates})
+        job.setdefault("payload", {})["action"] = "schedule"
+        job["payload"]["mode"] = "schedule"
+        await self.jobs.jobs.update_by_id(job["_id"], {"payload": job["payload"]})
+        await self.db.generation_deadlines.update_one(
+            {"slot_key": slot["slot_key"]},
+            {
+                "$set": {
+                    **slot,
+                    "status": "scheduled",
+                    "video_id": video_id,
+                    "job_id": job["_id"],
+                    "updated_at": utcnow(),
+                },
+                "$setOnInsert": {"created_at": utcnow()},
+            },
+            upsert=True,
+        )
+        await self.db.schedule_executions.update_many(
+            {"video_id": video_id},
+            {"$set": {"status": "scheduled", "publish_at": publish_at, "slot": slot.get("slot"), "updated_at": utcnow()}},
+        )
+        await self.jobs.append_log(
+            job["_id"],
+            f"Auto-scheduled for next slot {slot.get('slot')} ({publish_at.isoformat()})",
+        )
+        await log_activity(
+            "video_scheduled",
+            f"Auto-scheduled video for {slot.get('slot')} IST",
+            entity_type="video",
+            entity_id=str(video_id),
+        )
+
     async def _upload(self, job: dict, video: dict) -> None:
         video_id = video["_id"]
         if video.get("youtube_video_id"):
@@ -358,21 +439,50 @@ class GenerationPipeline:
         )
         await self._set_stage(job, video_id, "UPLOADING", 95)
 
-        client = YouTubeServiceClient()
         tags = [tag.lstrip("#") for tag in (video.get("hashtags") or [])]
         description = video.get("description") or ""
         if video.get("hashtags"):
             description = f"{description}\n\n{' '.join(video['hashtags'])}"
         scheduled = mode == "schedule" and publish_at is not None
-        result = await client.upload_video(
-            file_path=str(resolve_stored_path(video["video_path"])),
-            title=video.get("title") or video.get("topic"),
-            description=description,
-            tags=tags,
-            privacy="private" if scheduled else ("public" if mode == "publish" else privacy),
-            publish_at=publish_at if scheduled else None,
-            existing_video_id=video.get("youtube_video_id"),
-        )
+        try:
+            client = YouTubeServiceClient()
+            result = await client.upload_video(
+                file_path=str(resolve_stored_path(video["video_path"])),
+                title=video.get("title") or video.get("topic"),
+                description=description,
+                tags=tags,
+                privacy="private" if scheduled else ("public" if mode == "publish" else privacy),
+                publish_at=publish_at if scheduled else None,
+                existing_video_id=video.get("youtube_video_id"),
+            )
+        except Exception as exc:
+            # Keep the local next-slot booking even if YouTube OAuth/upload is down.
+            if scheduled or video.get("scheduled_publish_at"):
+                await self.db.videos.update_one(
+                    {"_id": video_id},
+                    {
+                        "$set": {
+                            "publishing_status": "scheduled",
+                            "generation_status": "completed",
+                            "error_message": f"Scheduled locally; YouTube upload pending: {exc}",
+                            "updated_at": utcnow(),
+                        }
+                    },
+                )
+                await self.db.upload_intents.update_one(
+                    {"_id": intent_result.inserted_id},
+                    {"$set": {"status": "pending_retry", "error_message": str(exc), "updated_at": utcnow()}},
+                )
+                await self._set_stage(
+                    job,
+                    video_id,
+                    "SCHEDULED",
+                    100,
+                    {"generation_status": "completed", "publishing_status": "scheduled"},
+                )
+                await self.jobs.append_log(job["_id"], f"YouTube upload deferred after schedule: {exc}")
+                return
+            raise
         if video.get("thumbnail_path"):
             try:
                 await client.upload_thumbnail(result["youtube_video_id"], str(resolve_stored_path(video["thumbnail_path"])))
@@ -383,6 +493,7 @@ class GenerationPipeline:
             "youtube_video_id": result["youtube_video_id"],
             "youtube_url": result.get("youtube_url") or f"https://www.youtube.com/watch?v={result['youtube_video_id']}",
             "generation_status": "completed",
+            "error_message": None,
             "updated_at": utcnow(),
         }
         if scheduled:

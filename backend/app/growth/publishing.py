@@ -111,6 +111,43 @@ async def next_deadlines(
     return deadlines
 
 
+async def next_available_publish_slot(
+    db,
+    *,
+    timezone_name: str = "Asia/Kolkata",
+    publish_times: list[str] | None = None,
+    daily_count: int = 3,
+    safety_buffer_minutes: int = 30,
+    generate_lead_minutes: int = 90,
+    exclude_video_id=None,
+) -> dict[str, Any] | None:
+    """Pick the soonest free IST publish slot for a finished Short."""
+    deadlines = await next_deadlines(
+        db,
+        timezone_name=timezone_name,
+        publish_times=publish_times,
+        daily_count=daily_count,
+        safety_buffer_minutes=safety_buffer_minutes,
+        generate_lead_minutes=generate_lead_minutes,
+    )
+    for item in deadlines:
+        publish_at = item["publish_at"]
+        query: dict[str, Any] = {
+            "publishing_status": {"$in": ["scheduled", "uploading", "published"]},
+            "scheduled_publish_at": {
+                "$gte": publish_at - timedelta(minutes=20),
+                "$lte": publish_at + timedelta(minutes=20),
+            },
+        }
+        if exclude_video_id is not None:
+            query["_id"] = {"$ne": exclude_video_id}
+        taken = await db.videos.find_one(query)
+        if taken:
+            continue
+        return item
+    return None
+
+
 async def record_slot_outcome(db, slot: str, metrics: dict[str, Any]) -> None:
     if not slot or metrics.get("views") is None:
         return
