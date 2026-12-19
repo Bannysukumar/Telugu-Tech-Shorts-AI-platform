@@ -154,7 +154,7 @@ class ScriptGenerator:
         duration_seconds: int,
         include_code: bool,
         previous_explanations: list[str] | None = None,
-        retries: int = 3,
+        retries: int = 2,
     ) -> dict[str, Any]:
         from app.growth.content_optimizer import build_retention_prompt, enhance_script_metadata, script_quality_score
 

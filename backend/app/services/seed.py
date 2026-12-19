@@ -157,6 +157,12 @@ async def seed_defaults() -> None:
         await settings_repo.upsert("video_bitrate", runtime.video_bitrate or "5M")
     if "video_frame_stride" not in current or int(current.get("video_frame_stride") or 0) < 1:
         await settings_repo.upsert("video_frame_stride", runtime.video_frame_stride or 2)
+    try:
+        stored_timeout = int(current.get("ollama_timeout_seconds") or runtime.ollama_timeout_seconds or 90)
+    except (TypeError, ValueError):
+        stored_timeout = runtime.ollama_timeout_seconds
+    if stored_timeout > 90:
+        await settings_repo.upsert("ollama_timeout_seconds", 90)
 
     if await db.scheduler_state.count_documents({}) == 0:
         await db.scheduler_state.insert_one(
