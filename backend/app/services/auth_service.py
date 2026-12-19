@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import timedelta, timezone
 from typing import Any, Optional
 
 from bson import ObjectId
@@ -35,14 +35,22 @@ class AuthService:
     async def _attempt_key(self, email: str, ip: str) -> str:
         return f"{email.lower().strip()}|{ip}"
 
+    def _as_aware(self, value):
+        if value is None:
+            return None
+        if getattr(value, "tzinfo", None) is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
+
     async def _check_lockout(self, email: str, ip: str) -> None:
         key = await self._attempt_key(email, ip)
         record = await self.db.login_attempts.find_one({"key": key})
         if not record:
             return
-        if record.get("locked_until") and record["locked_until"] > utcnow():
+        locked_until = self._as_aware(record.get("locked_until"))
+        if locked_until and locked_until > utcnow():
             raise RateLimitError("Account temporarily locked due to failed login attempts")
-        if record.get("count", 0) >= self.settings.login_rate_limit:
+        if record.get("count", 0) >= self.settings.login_rate_limit and not locked_until:
             raise RateLimitError("Too many login attempts. Try again later.")
 
     async def _record_failure(self, email: str, ip: str) -> None:
